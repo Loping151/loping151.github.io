@@ -4,7 +4,7 @@ My personal page: [https://wangkailing151.com](https://wangkailing151.com) (or, 
 
 To visit, click [here](https://loping151.github.io/endogslam) for EndoGSLAM project page.
 
-Ignore the root directory.
+Root `index.html` and `404.html` handle allowlisted domain redirects to `/intro`.
 
 ### Host static
 
