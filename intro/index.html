@@ -1,159 +1,274 @@
-<!DOCTYPE HTML>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
-  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta charset="UTF-8">
   <title>Kailing Wang</title>
-
   <meta name="author" content="Kailing Wang">
+  <meta name="description" content="Kailing Wang, PhD student at The University of Hong Kong. Foundation models, world models, and medical imaging agents.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-
-  <link rel="icon" type="image/png" href="images/favicon.png">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick-theme.min.css">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="images/favicon-64.png">
   <link rel="stylesheet" href="global.css">
-
-  <script type="text/javascript" src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-  <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.js"></script>
-  <script src="global.js"></script>
-
+  <script src="global.js" defer></script>
 </head>
 
 <body>
-  <!-- Profile Section -->
-  <div class="profile-section">
-    <div class="profile-info">
-      <h1>Kailing Wang</h1>
-      <p>I am a 1st-year PhD student at <a href="https://www.hku.hk/">The University of Hong Kong</a>, supervised by Prof. <a href="https://yulequan.github.io/">Lequan Yu</a>, who directs the <a href="https://hku-medai.github.io/">MedAI Lab</a>. I previously completed my undergraduate studies in Artificial Intelligence (Honor Class) at <a href="https://www.sjtu.edu.cn/">Shanghai Jiao Tong University</a> with a GPA of 4.0/4.3, ranking 9/95, supervised by Prof. <a href="https://shenwei1231.github.io/">Wei Shen</a>.</p>
-      <p>My current research focuses on Computer Assisted Surgical Vision and LLM-based Medical Agents. I aim to translate research algorithms into real clinical products.</p>
-      <p class="highlight">I am open for any form of academic cooperation. Please feel free to email me at wangkailing151@connect.hku.hk.</p>
+  <main class="page">
 
-      <div class="contact-links">
-        <a href="mailto:wangkailing151@gmail.com">Email</a>
-        <a href="./cv.pdf">CV</a>
-        <a href="https://scholar.google.com/citations?user=jSqWOBQAAAAJ">Scholar</a>
-        <a href="https://github.com/loping151">Github</a>
-        <a href="https://wangkailing151.com">Page</a>
-        <a href="https://loping151.com">Site</a>
+    <!-- Profile -->
+    <header class="profile">
+      <div class="profile-text">
+        <h1>Kailing Wang</h1>
+        <p>I am a PhD student and Presidential PhD Scholar at <a href="https://www.hku.hk/">The University of Hong Kong</a>, supervised by Prof. <a href="https://yulequan.github.io/">Lequan Yu</a>, who directs the <a href="https://hku-medai.github.io/">MedAI Lab</a>. I previously completed my BEng in Artificial Intelligence (Honors Program) at <a href="https://www.sjtu.edu.cn/">Shanghai Jiao Tong University</a> with a GPA of 4.004/4.3, ranking 9/95, supervised by Prof. <a href="https://shenwei1231.github.io/">Wei Shen</a>.</p>
+        <p>My current research focuses on foundation models, world models, and medical imaging agents. During my undergraduate studies, I worked on surgical vision, 3D reconstruction, SLAM, and physics-based simulation. I aim to translate research algorithms into real clinical products.</p>
+        <p class="callout">I am open to any form of academic cooperation and to internship opportunities. Please feel free to email me at <a href="mailto:wkl151@connect.hku.hk">wkl151@connect.hku.hk</a>.</p>
+
+        <nav class="links" aria-label="Links">
+          <a href="mailto:wangkailing151@gmail.com">Email</a>
+          <a href="./cv.pdf">CV</a>
+          <a href="https://scholar.google.com/citations?user=jSqWOBQAAAAJ">Scholar</a>
+          <a href="https://github.com/loping151">GitHub</a>
+          <a href="https://wangkailing151.com">Page</a>
+          <details class="site-menu">
+            <summary>Site</summary>
+            <div class="site-list">
+              <a href="https://loping151.com/">loping151<span>.com</span></a>
+              <a href="https://loping151.net/">loping151<span>.net</span></a>
+              <a href="https://loping151.top/">loping151<span>.top</span></a>
+              <a href="https://loping151.site/">loping151<span>.site</span></a>
+              <a href="https://loping151.cn/">loping151<span>.cn</span></a>
+            </div>
+          </details>
+        </nav>
       </div>
-    </div>
 
-    <div class="profile-photo">
-      <img alt="avatar" src="images/profile.webp">
-    </div>
-  </div>
-
-  <!-- News Section -->
-  <div class="section">
-    <div class="section-title">News</div>
-    <div class="news-item"><strong>2025-06:</strong> I received the Outstanding Graduate, SJTU and Outstanding Bachelor's Thesis, School of Computer Science.</div>
-    <div class="news-item"><strong>2025-06:</strong> I received my BEng degree from Shanghai Jiao Tong University.</div>
-  </div>
-
-  <!-- Publications Section -->
-  <div class="section">
-    <div class="section-title">Publications</div>
-
-    <div class="paper-item">
-      <img src="images/endogslam.png" alt="endogslam" class="paper-image">
-      <div class="paper-info">
-        <div class="paper-title">
-          <a href="https://arxiv.org/abs/2403.15124">EndoGSLAM</a>
-        </div>
-        <div class="paper-authors">
-          <strong>Kailing Wang*</strong>, Chen Yang*, Yuehao Wang, Sikuang Li, Yan Wang, Qi Dou, Xiaokang Yang, Wei Shen
-        </div>
-        <div class="paper-venue">MICCAI 2024</div>
-        <div class="paper-links">
-          <a href="https://loping151.github.io/endogslam/">Page</a>
-          <a href="https://arxiv.org/abs/2403.15124">Paper</a>
-          <a href="https://github.com/Loping151/EndoGSLAM">Code</a>
-          <a href="https://drive.google.com/drive/folders/1wT4cILcbf4TUlWlmK_wJPiIrZ2AqZ43W?usp=drive_link">Data</a>
-        </div>
+      <div class="profile-photo">
+        <img alt="Kailing Wang" src="images/profile.webp" width="1024" height="1024">
       </div>
-    </div>
+    </header>
 
-    <div class="paper-item">
-      <img src="https://raw.githubusercontent.com/Loping151/ForPlane/main/forplanes/images/overview2.jpeg" alt="forplane" class="paper-image">
-      <div class="paper-info">
-        <div class="paper-title">
-          <a href="https://ieeexplore.ieee.org/document/10499275/">Efficient Deformable Tissue Reconstruction via Orthogonal Neural Plane</a>
+    <!-- News -->
+    <section class="section">
+      <h2 class="section-title">News</h2>
+      <ul class="rows">
+        <li><span class="k">Dec 2026</span><span>VDSim, our work on tissue deformation simulation from monocular surgical videos, is published in IEEE Transactions on Medical Imaging.</span></li>
+        <li><span class="k">Dec 2025</span><span>EndoSD-SLAM is published at IEEE BIBM 2025.</span></li>
+        <li><span class="k">Sep 2025</span><span>I started my PhD at The University of Hong Kong as a Presidential PhD Scholar.</span></li>
+        <li><span class="k">Jun 2025</span><span>I received the Outstanding Graduate, SJTU and Outstanding Bachelor's Thesis, School of Computer Science.</span></li>
+        <li><span class="k">Jun 2025</span><span>I received my BEng degree from Shanghai Jiao Tong University.</span></li>
+      </ul>
+    </section>
+
+    <!-- Publications -->
+    <section class="section">
+      <h2 class="section-title">Publications &amp; Manuscripts<span class="section-note">* Equal contribution</span></h2>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/mri_self_improving.webp"><img src="images/papers/mri_self_improving.webp" alt="Cross-contrast MRI reconstruction overview" width="1440" height="1015" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title">Learning to Improve Cross-Contrast MRI Reconstruction Through Self-Improving Evolution of Scan-Specific Operators</h3>
+          <p class="pub-authors"><b>Kailing Wang</b> et al.</p>
+          <p class="pub-venue"><span class="tag tag-muted">Manuscript</span></p>
         </div>
-        <div class="paper-authors">
-          Chen Yang, <u>Kailing Wang</u>, Yuehao Wang, Qi Dou, Xiaokang Yang, Wei Shen
+      </article>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/mm_jepa.webp"><img src="images/papers/mm_jepa.webp" alt="mm-JEPA overview" width="1050" height="975" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title">mm-JEPA: Millimeter-Native Representation, Dense 3D Decoding, and Latent Completion for Resampling-Free Brain MRI</h3>
+          <p class="pub-authors"><b>Kailing Wang</b>, Sihan Ding, Qiang Ma, Yinghao Zhu, Wenjie Li, Kyongtae T. Bae, Lequan Yu, for ADNI</p>
+          <p class="pub-venue"><span class="tag tag-muted">Manuscript</span></p>
         </div>
-        <div class="paper-venue">TMI 2024</div>
-        <div class="paper-links">
-          <a href="https://ieeexplore.ieee.org/document/10499275/">Paper</a>
-          <a href="https://github.com/Loping151/ForPlane">Code</a>
-          <a href="https://download.loping151.com/filelist/hamlyn_forplane">Data</a>
+      </article>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/vdsim.webp"><img src="images/papers/vdsim.webp" alt="VDSim overview" width="1142" height="1140" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title"><a href="https://doi.org/10.1109/TMI.2026.3760776">Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</a></h3>
+          <p class="pub-authors"><b>Kailing Wang</b>, Chen Yang, Keyang Zhao, Xiaokang Yang, Wei Shen</p>
+          <p class="pub-venue"><span class="tag">TMI 2026</span></p>
+          <p class="pub-links"><a href="https://doi.org/10.1109/TMI.2026.3760776">Paper</a></p>
         </div>
+      </article>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/endosd_slam.webp"><img src="images/papers/endosd_slam.webp" alt="EndoSD-SLAM pipeline" width="1600" height="464" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title"><a href="https://doi.org/10.1109/BIBM66473.2025.11356396">EndoSD-SLAM: Real-time Deformable Endoscopic SLAM via Sparse-Dense Hybrid Representation</a></h3>
+          <p class="pub-authors"><b>Kailing Wang</b>, Chen Yang, Rong Lin, Xiaokang Yang, Wei Shen</p>
+          <p class="pub-venue"><span class="tag">BIBM 2025</span></p>
+          <p class="pub-links"><a href="https://doi.org/10.1109/BIBM66473.2025.11356396">Paper</a></p>
+        </div>
+      </article>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/endogslam.webp"><img src="images/papers/endogslam.webp" alt="EndoGSLAM overview" width="1600" height="787" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title"><a href="https://arxiv.org/abs/2403.15124">EndoGSLAM: Real-Time Dense Reconstruction and Tracking in Endoscopic Surgeries Using Gaussian Splatting</a></h3>
+          <p class="pub-authors"><b>Kailing Wang*</b>, Chen Yang*, Yuehao Wang, Sikuang Li, Yan Wang, Qi Dou, Xiaokang Yang, Wei Shen</p>
+          <p class="pub-venue"><span class="tag">MICCAI 2024</span></p>
+          <p class="pub-links">
+            <a href="https://loping151.github.io/endogslam/">Page</a>
+            <a href="https://arxiv.org/abs/2403.15124">Paper</a>
+            <a href="https://github.com/Loping151/EndoGSLAM">Code</a>
+            <a href="https://drive.google.com/drive/folders/1wT4cILcbf4TUlWlmK_wJPiIrZ2AqZ43W?usp=drive_link">Data</a>
+          </p>
+        </div>
+      </article>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/forplane.webp"><img src="images/papers/forplane.webp" alt="Forplane overview" width="1600" height="696" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title"><a href="https://ieeexplore.ieee.org/document/10499275/">Efficient Deformable Tissue Reconstruction via Orthogonal Neural Plane</a></h3>
+          <p class="pub-authors">Chen Yang, <b>Kailing Wang</b>, Yuehao Wang, Qi Dou, Xiaokang Yang, Wei Shen</p>
+          <p class="pub-venue"><span class="tag">TMI 2024</span></p>
+          <p class="pub-links">
+            <a href="https://ieeexplore.ieee.org/document/10499275/">Paper</a>
+            <a href="https://github.com/Loping151/ForPlane">Code</a>
+            <a href="https://download.loping151.com/filelist/hamlyn_forplane">Data</a>
+          </p>
+        </div>
+      </article>
+
+      <article class="pub">
+        <a class="fig" href="images/papers/lerplane.webp"><img src="images/papers/lerplane.webp" alt="LerPlane overview" width="669" height="386" loading="lazy"></a>
+        <div class="pub-body">
+          <h3 class="pub-title"><a href="https://link.springer.com/chapter/10.1007/978-3-031-43996-4_5">Neural LerPlane Representations for Fast 4D Reconstruction of Deformable Tissues</a></h3>
+          <p class="pub-authors">Chen Yang, <b>Kailing Wang</b>, Yuehao Wang, Xiaokang Yang, Wei Shen</p>
+          <p class="pub-venue"><span class="tag">MICCAI 2023</span><span class="venue-note">Oral, Young Scientist Award to Chen Yang</span></p>
+          <p class="pub-links">
+            <a href="https://link.springer.com/chapter/10.1007/978-3-031-43996-4_5">Paper</a>
+            <a href="https://github.com/Loping151/ForPlane">Code</a>
+          </p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Software Projects -->
+    <section class="section">
+      <h2 class="section-title">Software Projects</h2>
+
+      <article class="proj">
+        <div class="proj-meta">
+          <span>Aug 2024 – Present</span>
+          <span class="proj-scale">300,000+ users</span>
+        </div>
+        <div class="proj-body">
+          <h3 class="pub-title"><a href="https://github.com/Loping151/XutheringWavesUID">XWUID: Cross-platform analytics for Wuthering Waves</a></h3>
+          <p class="pub-authors">WeChat Mini Program, QQ bot, and web app</p>
+          <p>Built the data pipeline and authenticated SaaS backend for character profiles, Echo scoring, damage calculations, and leaderboards.</p>
+        </div>
+      </article>
+
+      <article class="proj">
+        <div class="proj-meta">
+          <span>Jun 2023 – Present</span>
+          <span class="proj-scale">100,000+ users</span>
+        </div>
+        <div class="proj-body">
+          <h3 class="pub-title"><a href="https://xn--ntsp09fr3m.com/">Xiaowei Bot: Multi-purpose group chat agent</a></h3>
+          <p class="pub-authors">1,000+ group chats</p>
+          <p>A custom agent framework that assembles context programmatically and loads information on demand, keeping inference costs low and working well with less powerful models.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Honors and Awards -->
+    <section class="section">
+      <h2 class="section-title">Honors and Awards</h2>
+      <ul class="rows">
+        <li><span class="k">2025–26</span><span>Excellent Teaching Assistant Award, The University of Hong Kong</span></li>
+        <li><span class="k">2025</span><span>HKU Presidential PhD Scholarship</span></li>
+        <li><span class="k">2025</span><span>Outstanding Graduate, Shanghai Jiao Tong University</span></li>
+        <li><span class="k">2025</span><span>Outstanding Bachelor's Thesis Award, School of Computer Science, Shanghai Jiao Tong University</span></li>
+        <li><span class="k">2022</span><span>CUMCM National First Prize and Shanghai First Prize</span></li>
+        <li><span class="k">2022</span><span>IEEE Student Design Competition (ISCAS) R10 Winner and World Winner</span></li>
+        <li><span class="k">2022</span><span>Shaoqiu Scholarship, Shanghai Jiao Tong University, CNY 10,000</span></li>
+        <li><span class="k">2021, 2022</span><span>Zhiyuan Honors Scholarship, Shanghai Jiao Tong University</span></li>
+      </ul>
+    </section>
+
+    <!-- Academic Services -->
+    <section class="section">
+      <h2 class="section-title">Academic Services</h2>
+      <ul class="rows">
+        <li><span class="k">Reviewer</span><span>MICCAI, IEEE Transactions on Medical Imaging (TMI), Medical Image Analysis (MedIA)</span></li>
+        <li><span class="k">2025–26</span><span>Teaching Assistant, HKU: STAT7008 Programming for Data Science, STAT8307 NLP &amp; Text Analytics, STAT4011 NLP</span></li>
+        <li><span class="k">2024</span><span>Teaching Assistant, SJTU: CAMP1205 Python Basics (Summer Session)</span></li>
+      </ul>
+    </section>
+
+    <!-- My Cat -->
+    <section class="section">
+      <h2 class="section-title">My Cat</h2>
+      <div class="gallery">
+        <button class="gallery-nav prev" type="button" aria-label="Previous"></button>
+        <div class="cat-gallery">
+          <a class="cat" href="images/cat/1725286708011.webp"><img src="images/cat/thumb/1725286708011.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230519_162917.webp"><img src="images/cat/thumb/IMG_20230519_162917.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230723_164133.webp"><img src="images/cat/thumb/IMG_20230723_164133.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230821_175542.webp"><img src="images/cat/thumb/IMG_20230821_175542.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230825_163246.webp"><img src="images/cat/thumb/IMG_20230825_163246.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230827_093747.webp"><img src="images/cat/thumb/IMG_20230827_093747.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230827_213750.webp"><img src="images/cat/thumb/IMG_20230827_213750.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230902_101447.webp"><img src="images/cat/thumb/IMG_20230902_101447.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20230904_144726.webp"><img src="images/cat/thumb/IMG_20230904_144726.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/IMG_20231225_152228.webp"><img src="images/cat/thumb/IMG_20231225_152228.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231012_224034.webp"><img src="images/cat/thumb/MVIMG_20231012_224034.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231016_200951.webp"><img src="images/cat/thumb/MVIMG_20231016_200951.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231017_172450.webp"><img src="images/cat/thumb/MVIMG_20231017_172450.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231019_224158.webp"><img src="images/cat/thumb/MVIMG_20231019_224158.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231022_202235.webp"><img src="images/cat/thumb/MVIMG_20231022_202235.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231123_233641.webp"><img src="images/cat/thumb/MVIMG_20231123_233641.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231124_224312.webp"><img src="images/cat/thumb/MVIMG_20231124_224312.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231129_194834.webp"><img src="images/cat/thumb/MVIMG_20231129_194834.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231202_160237.webp"><img src="images/cat/thumb/MVIMG_20231202_160237.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231202_202603.webp"><img src="images/cat/thumb/MVIMG_20231202_202603.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231203_184908.webp"><img src="images/cat/thumb/MVIMG_20231203_184908.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231207_184808.webp"><img src="images/cat/thumb/MVIMG_20231207_184808.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231208_173627.webp"><img src="images/cat/thumb/MVIMG_20231208_173627.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231209_193414.webp"><img src="images/cat/thumb/MVIMG_20231209_193414.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20231227_170510.webp"><img src="images/cat/thumb/MVIMG_20231227_170510.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240104_032513.webp"><img src="images/cat/thumb/MVIMG_20240104_032513.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240114_234047.webp"><img src="images/cat/thumb/MVIMG_20240114_234047.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240115_004311.webp"><img src="images/cat/thumb/MVIMG_20240115_004311.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240117_163652.webp"><img src="images/cat/thumb/MVIMG_20240117_163652.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240120_181108.webp"><img src="images/cat/thumb/MVIMG_20240120_181108.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240123_192906.webp"><img src="images/cat/thumb/MVIMG_20240123_192906.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240215_162408.webp"><img src="images/cat/thumb/MVIMG_20240215_162408.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240311_232714.webp"><img src="images/cat/thumb/MVIMG_20240311_232714.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240317_213100.webp"><img src="images/cat/thumb/MVIMG_20240317_213100.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240318_002115.webp"><img src="images/cat/thumb/MVIMG_20240318_002115.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240321_141220.webp"><img src="images/cat/thumb/MVIMG_20240321_141220.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240326_204106.webp"><img src="images/cat/thumb/MVIMG_20240326_204106.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240718_161732.webp"><img src="images/cat/thumb/MVIMG_20240718_161732.webp" alt="My cat" width="560" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/MVIMG_20240910_160019.webp"><img src="images/cat/thumb/MVIMG_20240910_160019.webp" alt="My cat" width="315" height="420" loading="lazy" decoding="async"></a>
+          <a class="cat" href="images/cat/Screenshot_2023-09-03-18-50-21-611_com.miui.mediaviewer-edit.webp"><img src="images/cat/thumb/Screenshot_2023-09-03-18-50-21-611_com.miui.mediaviewer-edit.webp" alt="My cat" width="237" height="420" loading="lazy" decoding="async"></a>
+        </div>
+        <button class="gallery-nav next" type="button" aria-label="Next"></button>
       </div>
-    </div>
+    </section>
 
-    <div class="paper-item">
-      <img src="images/lerplane.png" alt="lerplane" class="paper-image">
-      <div class="paper-info">
-        <div class="paper-title">
-          <a href="https://link.springer.com/chapter/10.1007/978-3-031-43996-4_5">Lerplane: Neural Representations for Fast 4D Reconstruction of Deformable Tissues</a>
-        </div>
-        <div class="paper-authors">
-          Chen Yang, <u>Kailing Wang</u>, Yuehao Wang, Xiaokang Yang, Wei Shen
-        </div>
-        <div class="paper-venue">MICCAI 2023 Oral, Young Scientist Award</div>
-        <div class="paper-links">
-          <a href="https://link.springer.com/chapter/10.1007/978-3-031-43996-4_5">Paper</a>
-          <a href="https://github.com/Loping151/ForPlane">Code</a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Honors and Awards Section -->
-  <div class="section">
-    <div class="section-title">Honors and Awards</div>
-    <ul class="award-list">
-      <li><strong>2022:</strong> Shao Qiu Scholarship ￥10000</li>
-      <li><strong>2022:</strong> CUMCM National First Prize</li>
-      <li><strong>2022:</strong> IEEE Student Design Competition (ISCAS) R10 Winner and World Winner</li>
-      <li><strong>2025:</strong> Outstanding Graduate, Shanghai Jiao Tong University</li>
-      <li><strong>2025:</strong> Outstanding Bachelor's Thesis, School of Computer Science, Shanghai Jiao Tong University</li>
-      <li><strong>2025:</strong> HKU Presidential PhD Scholar Programme</li>
-    </ul>
-  </div>
-
-  <!-- Academic Services Section -->
-  <div class="section">
-    <div class="section-title">Academic Services</div>
-    <p><strong>Teaching Assistant:</strong></p>
-    <ul class="award-list">
-      <li><strong>2024:</strong> CAMP1205 Python Basics</li>
-    </ul>
-  </div>
-
-  <!-- My Cat Gallery Section -->
-  <div class="section">
-    <div class="section-title">My Cat</div>
-    <div class="cat-gallery">
-    </div>
-  </div>
+    <footer class="footer">
+      <p>&copy; 2027 Kailing Wang. All rights reserved.</p>
+      <p>
+        <a href="https://www.hku.hk/">HKU</a>
+        <a href="https://www.sjtu.edu.cn/">SJTU</a>
+        <a href="https://github.com/Loping151/loping151.github.io/">Template</a>
+        <a href="https://github.com/loping151">GitHub</a>
+      </p>
+    </footer>
+  </main>
 
   <!-- Lightbox -->
-  <div id="lightbox" onclick="closeLightbox()">
-    <img id="lightbox-img" src="" onclick="event.stopPropagation()">
+  <div id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
+    <button class="lightbox-close" type="button" aria-label="Close"></button>
+    <figure>
+      <img id="lightbox-img" src="" alt="">
+      <figcaption id="lightbox-caption"></figcaption>
+    </figure>
   </div>
-
-  <!-- Footer -->
-  <div class="footer">
-    <p>&copy; 2025 Kailing Wang. All rights reserved.</p>
-    <p>
-      <a href="https://www.hku.hk/">HKU</a> •
-      <a href="https://www.sjtu.edu.cn/">SJTU</a> •
-      <a href="https://github.com/Loping151/loping151.github.io/">Template</a> •
-      <a href="https://github.com/loping151">Github</a>
-    </p>
-  </div>
-
 </body>
 
 </html>
