@@ -31,7 +31,7 @@
 |---|---|
 | `papers/vdsim.webp` | VDSim TMI 修訂稿 Fig.1 `imgs/teaser.jpg` |
 | `papers/endosd_slam.webp` | EndoSD-SLAM pipeline `d2slamplots/main.png`（透明底鋪白） |
-| `papers/mm_jepa.webp` | mm-JEPA `figures/fig0_teaser.png` |
+| `papers/millispan.webp` | MilliSpan（原 mm-JEPA）TMI 投稿 `figures/fig0_teaser.pdf`，450 dpi 轉圖 |
 | `papers/mri_self_improving.webp` | MRI 重建稿 `figures/fig1_method.png` |
 | `papers/endogslam.webp` `papers/lerplane.webp` | 舊版 `images/*.png` 轉檔 |
 | `papers/forplane.webp` | ForPlane 倉庫 `forplanes/images/overview2.jpeg` |
