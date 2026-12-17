@@ -130,7 +130,7 @@ scene.add(surf);
 // ---------------- gaussian particles ----------------
 const GX = 200, GY = 160, LAYERS = 9;
 const pos = [], uvA = [], layerA = [], rndA = [];
-for (let L = 0; L < LAYERS; L++) for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+for (let L = LAYERS - 1; L >= 0; L--) for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {   // surface layer drawn last
   if (L > 0 && ((i * 7 + j * 13 + L * 5) % 3)) continue;
   const u = (i + .5) / GX, v = (j + .5) / GY;
   pos.push((u - .5) * SX, (v - .5) * SY, 0);
@@ -149,7 +149,7 @@ const partU = {
   uOpacity: { value: 0 }, uSize: { value: 34 }, uLayerGap: { value: .045 },
 };
 const partMat = new THREE.ShaderMaterial({
-  uniforms: partU, transparent: true, depthWrite: false,
+  uniforms: partU, transparent: true, depthWrite: true,
   vertexShader: GLSL_COMMON + /* glsl */`
     uniform float uScatter, uLayers, uSize, uLayerGap;
     attribute float layer; attribute vec3 rnd;
@@ -177,7 +177,7 @@ const partMat = new THREE.ShaderMaterial({
     varying vec2 vUv; varying float vA; varying float vL;
     void main(){
       vec2 q = gl_PointCoord - .5; float r2 = dot(q,q);
-      if (r2 > .25) discard;
+      if (r2 > .25 || vA * uOpacity < .02) discard;
       float g = exp(-r2*12.);
       vec3 c = texture2D(uStill, vUv).rgb * (1. - vL*.045);
       c = mix(c, ramp(heatField(vUv)), uHeat);
