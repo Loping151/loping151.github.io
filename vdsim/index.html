@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VDSim: Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</title>
+<meta name="description" content="VDSim builds physics-based tissue deformation simulations directly from monocular surgical videos. IEEE TMI 2026.">
+<meta property="og:title" content="VDSim (IEEE TMI 2026)">
+<meta property="og:image" content="static/img/shen1.webp">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="stage">
+    <canvas id="film" width="1280" height="720" aria-label="Animated overview of VDSim"></canvas>
+    <div class="film-ui">
+      <button id="fplay" aria-label="Pause">❚❚</button>
+      <div id="fchapters"></div>
+      <button id="frec" title="Record the animation as a WebM file">REC</button>
+    </div>
+  </div>
+  <div class="head">
+    <p class="venue">IEEE Transactions on Medical Imaging, 2026</p>
+    <h1><span class="name">VDSim</span>Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</h1>
+    <p class="authors">
+      <a href="https://wangkailing151.com">Kailing Wang</a>,
+      <span>Chen Yang</span>,
+      <span>Keyang Zhao</span>,
+      <a href="https://english.seiee.sjtu.edu.cn/english/detail/842_802.htm">Xiaokang Yang</a>,
+      <a href="https://shenwei1231.github.io/">Wei Shen</a><sup>✉</sup>
+    </p>
+    <p class="affil">Shanghai Jiao Tong University &nbsp;·&nbsp; Zhongshan Hospital, Fudan University</p>
+    <nav class="links">
+      <a href="https://doi.org/10.1109/TMI.2026.3760776">Paper</a>
+      <a class="off" title="Coming soon">Code (soon)</a>
+      <a href="#videos">Videos</a>
+      <a href="#bib">BibTeX</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section>
+  <h2>Abstract</h2>
+  <p>Realistic and data-driven simulation of tissue deformation is highly valuable for training and planning in minimally invasive surgery (MIS), yet current solutions are often cost-prohibitive, limited in scenario diversity, and reliant on manufactured phantoms. Although recent methods integrate physical dynamics into reconstructed environments, these methods fall short in surgical contexts due to geometric inconsistencies when building models from monocular videos and inadequate physical models for soft tissues.</p>
+  <p>We propose <b>VDSim</b>, an automated system that constructs physics-based tissue deformation simulations directly from monocular surgical videos. First, we construct a geometrically consistent simulation environment by maintaining a canonical 3D scene represented by 3D Gaussians coupled with a deformation field, through multi-stage optimization with trajectory and geometric regularization. Second, we implement a specialized visco-elastic model and jointly optimize Young's modulus, Poisson's ratio, the viscosity coefficient, and the relaxation parameter for each particle by minimizing the discrepancy between observed videos and differentiable MPM simulation results. Extensive evaluations in various surgical scenarios demonstrate that VDSim successfully generates patient-specific, realistic simulations from clinical videos.</p>
+</section>
+
+<section>
+  <h2>Overview</h2>
+  <figure class="fig-narrow"><img src="static/img/shen1.webp" alt="VDSim system overview" width="1142" height="1140" loading="lazy"></figure>
+  <figure><img src="static/img/shen2.webp" alt="VDSim method" width="1600" height="592" loading="lazy"></figure>
+</section>
+
+<section id="videos">
+  <h2>Demos</h2>
+  <div class="vrow single"><video src="static/demo/guide.mp4" autoplay loop muted playsinline></video></div>
+  <div class="labels l5"><span>Input video</span><span>Trajectory-driven simulation</span><span class="span3">New interactions with the estimated parameters</span></div>
+  <div id="demos"></div>
+</section>
+
+<section>
+  <h2>Comparison</h2>
+  <div class="labels l3"><span>Pcd-Taichi</span><span>Mesh-Taichi</span><span>PhysGS*</span></div>
+  <div class="vrow sync"><video src="static/fig4/v3d-1.mp4"></video><video src="static/fig4/v3d-2.mp4"></video><video src="static/fig4/v3d-3.mp4"></video></div>
+  <div class="labels l3"><span>PhysGS</span><span>SimEndoGS</span><span class="ours">VDSim</span></div>
+  <div class="vrow sync"><video src="static/fig4/v3d-5.mp4"></video><video src="static/fig4/v3d-6.mp4"></video><video src="static/fig4/v3d-4.mp4"></video></div>
+</section>
+
+<section>
+  <h2>More Comparisons</h2>
+  <div class="labels l5"><span class="ours">VDSim</span><span>PhysGS</span><span>Pcd-Taichi</span><span>Mesh-Taichi</span><span>w/o PE</span></div>
+  <div id="more"></div>
+</section>
+
+<section id="bib">
+  <h2>BibTeX</h2>
+<pre>@article{wang2026vdsim,
+  title   = {Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos},
+  author  = {Wang, Kailing and Yang, Chen and Zhao, Keyang and Yang, Xiaokang and Shen, Wei},
+  journal = {IEEE Transactions on Medical Imaging},
+  year    = {2026},
+  doi     = {10.1109/TMI.2026.3760776}
+}</pre>
+</section>
+</main>
+
+<footer>© 2026 the authors · <a href="../intro/">Kailing Wang</a></footer>
+
+<div id="modal"><video controls playsinline></video></div>
+<script src="static/page.js"></script>
+<script src="static/film.js"></script>
+</body>
+</html>
