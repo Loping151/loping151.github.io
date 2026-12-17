@@ -1,6 +1,7 @@
 // Video rows: show a tiny first-frame poster, load a row only when it comes near the screen,
-// and start every video of the row together once all of them can play. The row restarts
-// together when its longest video ends, so the compared methods stay aligned in time.
+// and start every video of the row together once all of them can play. The longest video of a
+// row is its clock: the others follow it (a shorter clip waits on its last frame) and the whole
+// row restarts when it ends, so the compared methods stay aligned in time.
 (function () {
   const V = 'static/';
   const ABS = new URL('static/', location.href).href;
@@ -25,7 +26,7 @@
     // first-frame posters (a few KB each) are fetched a screen ahead of the row
     const pio = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { pio.disconnect(); vs.forEach(v => { v.poster = posterOf(srcOf(v)); }); } }, { rootMargin: '1200px 0px' });
     pio.observe(row);
-    const st = { loaded: false, ready: false, visible: false, t0: 0 };
+    const st = { loaded: false, ready: false, visible: false, held: false, master: null, t0: 0 };
     row._st = st;
     // status pill over the row: shown while the row loads or a video stalls, so it never looks frozen
     const pill = document.createElement('p'); pill.className = 'vstat'; pill.hidden = true; pill.setAttribute('role', 'status'); row.appendChild(pill);
@@ -37,12 +38,15 @@
       let f = 0; vs.forEach(v => { const d = v.duration; if (d > 0 && v.buffered.length) f += Math.min(1, v.buffered.end(v.buffered.length - 1) / d); });
       if (!pill.hidden) pill.textContent = `Loading ${Math.round(f / vs.length * 100)}%`;
     };
-    const restart = () => { vs.forEach(v => { v.currentTime = 0; }); if (st.visible) vs.forEach(v => v.play().catch(() => {})); };
+    const playAll = () => { if (st.visible && !st.held) vs.forEach(v => { if (!v.ended) v.play().catch(() => {}); }); };
+    const restart = () => {
+      vs.forEach(v => { v.playbackRate = 1; v.currentTime = 0; });
+      if (st.visible && !st.held) vs.forEach(v => v.play().catch(() => {}));
+    };
     const begin = () => {
       if (st.ready) return; st.ready = true; hide();
-      const longest = vs.reduce((a, b) => (b.duration > a.duration ? b : a));
-      longest.addEventListener('ended', restart);
-      vs.forEach(x => { if (x !== longest) x.addEventListener('ended', () => x.pause()); });
+      st.master = vs.reduce((a, b) => (b.duration > a.duration ? b : a));
+      st.master.addEventListener('ended', restart);
       restart();
     };
     const load = () => {
@@ -66,16 +70,39 @@
     };
     new IntersectionObserver(es => es.forEach(e => {
       st.visible = e.isIntersecting;
-      if (e.isIntersecting) { load(); if (st.ready) vs.forEach(v => { if (!v.ended) v.play().catch(() => {}); }); }
+      if (e.isIntersecting) { load(); if (st.ready) playAll(); }
       else vs.forEach(v => v.pause());
     }), { rootMargin: '300px 0px' }).observe(row);
-    // keep the row aligned if one video drifts (e.g. after a stall)
+    // follow the clock: small drift is taken up by a slightly faster or slower playback rate
+    // (the clips have a single keyframe, so seeking is slow), large drift by a seek
     setInterval(() => {
       row._kick();
-      if (!st.ready || !st.visible) return;
-      const t0 = vs[0].currentTime;
-      vs.forEach(v => { if (!v.ended && v.duration > t0 && Math.abs(v.currentTime - t0) > .12) v.currentTime = t0; });
-    }, 1000);
+      if (!st.ready || !st.visible || st.held) return;
+      const m = st.master;
+      if (m.ended) { restart(); return; }
+      if (m.paused) return;
+      const t = m.currentTime;
+      vs.forEach(v => {
+        if (v === m || !(v.duration > 0) || v.seeking) return;
+        if (t >= v.duration - .05) { v.playbackRate = 1; return; }   // shorter clip: holds its last frame
+        const e = v.currentTime - t;
+        if (v.paused || v.ended || Math.abs(e) > 1) { v.playbackRate = 1; v.currentTime = t; v.play().catch(() => {}); }
+        else v.playbackRate = Math.abs(e) < .03 ? 1 : Math.min(1.3, Math.max(.7, 1 - e));
+      });
+    }, 250);
+    // the enlarged view (below) holds the row and hands back the time it stopped at
+    row._hold = () => { st.held = true; vs.forEach(v => v.pause()); };
+    row._resume = t => {
+      if (!st.held) return;
+      if (!st.ready) { st.held = false; return; }
+      if (t >= st.master.duration - .1) { st.held = false; restart(); return; }
+      vs.forEach(v => { v.playbackRate = 1; if (v.duration > 0) v.currentTime = Math.min(t, v.duration); });
+      // start the row again only when every video has its frame, so it resumes in step
+      Promise.race([
+        Promise.all(vs.map(v => (v.seeking ? new Promise(r => v.addEventListener('seeked', r, { once: true })) : 0))),
+        new Promise(r => setTimeout(r, 2000)),
+      ]).then(() => { st.held = false; playAll(); });
+    };
   });
 
   // switch the keyed Fig. 4 videos with the colour scheme
@@ -114,12 +141,24 @@
     whenNear(document.getElementById('try'), () => { const s = document.createElement('script'); s.src = V + 'interactive/sim.js'; document.body.appendChild(s); }, '300px 0px');
   });
 
+  // enlarged view: the row it came from pauses, and continues from the same moment when it closes
   const m = document.getElementById('modal'), mv = m.querySelector('video');
+  mv.loop = true;
   const mstat = document.createElement('p'); mstat.className = 'vstat'; mstat.hidden = true; mstat.textContent = 'Loading'; m.appendChild(mstat);
   mv.addEventListener('waiting', () => { mstat.hidden = false; });
   ['playing', 'canplay', 'pause'].forEach(ev => mv.addEventListener(ev, () => { mstat.hidden = true; }));
+  let from = null;
   document.querySelectorAll('main video').forEach(v => v.addEventListener('click', () => {
-    if (!v.src) return; mv.src = v.src; mv.currentTime = v.currentTime; m.style.display = 'flex'; mv.play();
+    if (!v.getAttribute('src')) return;
+    from = v.closest('.vrow.sync'); if (from && from._hold) from._hold();
+    mv.src = v.currentSrc || v.src; mv.currentTime = v.ended ? 0 : v.currentTime; m.style.display = 'flex'; mv.play().catch(() => {});
   }));
-  m.addEventListener('click', e => { if (e.target === m) { m.style.display = 'none'; mv.pause(); mv.removeAttribute('src'); } });
+  const close = () => {
+    if (m.style.display !== 'flex') return;
+    const t = mv.currentTime; m.style.display = 'none'; mstat.hidden = true;
+    mv.pause(); mv.removeAttribute('src'); mv.load();
+    if (from && from._resume) from._resume(t); from = null;
+  };
+  m.addEventListener('click', e => { if (e.target === m) close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
