@@ -37,12 +37,13 @@ const camera = new THREE.PerspectiveCamera(32, W / H, .05, 50);
 // ---------------- assets ----------------
 const S = 'static/film/';
 const mkVideo = src => { const v = document.createElement('video'); v.src = src; v.muted = true; v.loop = false; v.playsInline = true; v.preload = 'auto'; return v; };
-const vIn = mkVideo(S + 'in.mp4'), vMask = mkVideo(S + 'mask.mp4');
+// input frames on top and the instrument masks below, in one video so the two can never drift apart
+const vIn = mkVideo(S + 'inmask.mp4');
 const vSim = mkVideo('static/demo/1-1.mp4');
 const vNew = [mkVideo('static/demo/1-2.mp4'), mkVideo('static/demo/1-3.mp4'), mkVideo('static/demo/1-4.mp4')];
 [vSim, ...vNew].forEach(v => { v.preload = 'none'; });   // fetched in the background later, see onChapter
 const vtex = v => { const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace; return t; };
-const tIn = vtex(vIn), tMask = vtex(vMask);
+const tIn = vtex(vIn);
 // last input frame with every instrument removed (the input stops on this frame)
 const tClean = new THREE.TextureLoader().load(S + 'clean.jpg'); tClean.colorSpace = THREE.SRGBColorSpace;
 const tStill = new THREE.TextureLoader().load(S + 'tex.jpg'); tStill.colorSpace = THREE.SRGBColorSpace;
@@ -50,7 +51,12 @@ await document.fonts.load('600 40px "Source Serif 4"').catch(() => {});
 const [depthJ, trajJ] = await Promise.all([fetch(S + 'depth.json').then(r => r.json()), fetch(S + 'traj.json').then(r => r.json())]);
 // MPM result along the tracked trajectory (release code, estimated parameters), as a displacement
 // field over the image: field[frame][row][col] = scene-space offset of the surface at that pixel
-const simInfo = { ready: false, w: 2, h: 2, frames: 1, data: null };
+const simInfo = { ready: false, w: 2, h: 2, frames: 1, data: null, src: [0], last: 62 };
+const fieldIndex = f => {   // simulation frame -> index into the stored frames (piecewise linear)
+  const a = simInfo.src; if (a.length < 2) return 0;
+  let k = 0; while (k < a.length - 2 && a[k + 1] <= f) k++;
+  return Math.min(a.length - 1, k + Math.max(0, Math.min(1, (f - a[k]) / (a[k + 1] - a[k]))));
+};
 const tDisp = new THREE.Data3DTexture(new Uint16Array(2 * 2 * 1 * 4), 2, 2, 1);
 tDisp.format = THREE.RGBAFormat; tDisp.type = THREE.HalfFloatType; tDisp.magFilter = tDisp.minFilter = THREE.LinearFilter;
 tDisp.unpackAlignment = 1; tDisp.needsUpdate = true;
@@ -113,7 +119,7 @@ vec3 simDisp(vec2 uv){ return texture(uDisp, vec3(uv.x, 1. - uv.y, (uFrame + .5)
 const surfU = {
   uDepth: { value: tDepth }, uRelief: { value: 0 }, uTime: { value: 0 },
   uDisp: { value: tDisp }, uFrame: { value: 0 }, uFrames: { value: 1 }, uDispAmp: { value: 0 },
-  uIn: { value: tIn }, uMae: { value: tClean }, uStill: { value: tStill }, uMask: { value: tMask },
+  uIn: { value: tIn }, uMae: { value: tClean }, uStill: { value: tStill }, uMask: { value: tIn },
   uWipe: { value: 0 }, uStillMix: { value: 0 }, uMaskViz: { value: 0 }, uDepthViz: { value: 0 },
   uHeat: { value: 0 }, uOpacity: { value: 1 }, uLight: { value: 0 },
 };
@@ -133,8 +139,9 @@ const surfMat = new THREE.ShaderMaterial({
     uniform float uWipe, uStillMix, uMaskViz, uDepthViz, uHeat, uOpacity, uLight;
     varying vec2 vUv; varying vec3 vPos; varying float vD;
     void main(){
-      vec3 cin = texture2D(uIn, vUv).rgb, cmae = texture2D(uMae, vUv).rgb, cst = texture2D(uStill, vUv).rgb;
-      float m = texture2D(uMask, vUv).r;
+      vec3 cin = texture2D(uIn, vec2(vUv.x, max(.5 + .5 * vUv.y, .5005))).rgb;     // top half: input frame
+      float m = texture2D(uMask, vec2(vUv.x, min(.5 * vUv.y, .4995))).r;            // bottom half: its mask
+      vec3 cmae = texture2D(uMae, vUv).rgb, cst = texture2D(uStill, vUv).rgb;
       float wipe = smoothstep(uWipe-.02, uWipe+.02, vUv.x);
       vec3 c = mix(cmae, cin, wipe);
       c = mix(c, cst, uStillMix);
@@ -154,12 +161,34 @@ const surfMat = new THREE.ShaderMaterial({
 });
 const surf = new THREE.Mesh(new THREE.PlaneGeometry(SX, SY, 320, 256), surfMat);
 scene.add(surf);
+// the tissue continues beyond the field of view: an apron around the image that follows the depth and
+// the simulated motion of the image border, blurred and darker, so a moving border never uncovers a void
+const APRON = 1.35;
+const backU = Object.assign({}, surfU, { uBack: { value: 0 } });
+const backMat = new THREE.ShaderMaterial({
+  uniforms: backU, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,   // sits just behind the image mesh
+  vertexShader: GLSL_COMMON + `varying vec2 vUv; varying vec3 vPos;
+    void main(){ vUv = (uv - .5) * ${APRON} + .5; vec2 c = clamp(vUv, .0, 1.);
+      vec3 p = position; p.z = -${KZ.toFixed(2)} * texture2D(uDepth, c).r; p += simDisp(c);
+      vPos = p; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+  fragmentShader: GLSL_COMMON + `uniform sampler2D uStill; uniform float uBack; varying vec2 vUv; varying vec3 vPos;
+    void main(){ float o = length(max(abs(vUv - .5) - .5, 0.));
+      if (all(lessThan(abs(vUv - .5), vec2(.49))) || uBack < .5) discard;     // overlaps the image border a little
+      vec3 c = texture2D(uStill, clamp(vUv, .002, .998), 3. + o * 40.).rgb * (1. - .72 * min(1., o * 7.));
+      vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
+      c *= (.55 + .45 * abs(dot(n, normalize(vec3(-.35, .45, .85))))) * 1.1;
+      gl_FragColor = vec4(c, 1.);
+      #include <colorspace_fragment>
+    }`,
+});
+const back = new THREE.Mesh(new THREE.PlaneGeometry(SX * APRON, SY * APRON, 224, 180), backMat);
+back.visible = false; scene.add(back);
 
 // ---------------- 3D Gaussians of the reconstruction, splatted as in 3DGS ----------------
 // The canonical model (all surface Gaussians and a subset of the thickened interior) is placed in
 // the film's image-and-depth space: centres through the camera projection, covariances through
 // its Jacobian. Each Gaussian is drawn as a projected 2D ellipse, sorted back to front.
-const LAYERS = 8, ST = 256;
+const LAYERS = 8, ST = 512;     // splat data textures are ST wide
 const partU = {
   uDepth: { value: tDepth }, uTime: { value: 0 },
   uDisp: surfU.uDisp, uFrame: surfU.uFrame, uFrames: surfU.uFrames, uDispAmp: surfU.uDispAmp,
@@ -220,12 +249,12 @@ const partMat = new THREE.ShaderMaterial({
 const parts = new THREE.Mesh(sGeo, partMat);
 parts.frustumCulled = false; parts.renderOrder = 2; parts.visible = false; scene.add(parts);
 const splat = { ready: false, n: 0, nSurf: 0, pos: null, order: null, attr: null, keys: null, model: 0, modelSurf: 0 };
-const dtex = (data, type) => { const t = new THREE.DataTexture(data, ST, ST, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+const dtex = (data, type, h) => { const t = new THREE.DataTexture(data, ST, h, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
 function loadSplats() {
   if (loadSplats.started || !window.vdsimTissue) return; loadSplats.started = true;
   window.vdsimTissue().then(({ meta, P, G, COLS }) => {
     const N = meta.n, cam = meta.camera, k = 1 / cam.scale, tx = 2 * Math.tan(cam.fovx / 2), ty = 2 * Math.tan(cam.fovy / 2), zr = depthJ.hi - depthJ.lo;
-    const A = new Float32Array(ST * ST * 4), B = new Float32Array(ST * ST * 4), C = new Float32Array(ST * ST * 4), K = new Uint8Array(ST * ST * 4);
+    const SH = Math.ceil(N / ST), A = new Float32Array(ST * SH * 4), B = new Float32Array(ST * SH * 4), C = new Float32Array(ST * SH * 4), K = new Uint8Array(ST * SH * 4);
     const lE0 = Math.log(2.8e4), lE1 = Math.log(9.1e4), keys = new Float32Array(N - meta.n_surface), db = [];
     const gradAt = (u, v) => { const i = Math.min(DW - 1, Math.max(0, Math.round(u * (DW - 1)))), j = Math.min(DH - 1, Math.max(0, Math.round(v * (DH - 1)))); return depthJ.grad[j * DW + i]; };
     for (let i = 0; i < N; i++) {
@@ -248,7 +277,7 @@ function loadSplats() {
     // thickening order: shallow interior first, and flat (low depth gradient) regions first
     const ds = db.map(d => d[1]).sort((a, b) => a - b), hi = Math.max(1e-6, ds[Math.floor(ds.length * .95)]);
     db.forEach(([i, d, gr], j) => { const key = Math.min(1, Math.max(0, d / hi)) * (LAYERS - 1) + gr * .9 - 1; C[i * 4 + 3] = key; keys[j] = key; });
-    partU.uA.value = dtex(A, THREE.FloatType); partU.uB.value = dtex(B, THREE.FloatType); partU.uC.value = dtex(C, THREE.FloatType); partU.uK.value = dtex(K, THREE.UnsignedByteType);
+    partU.uA.value = dtex(A, THREE.FloatType, SH); partU.uB.value = dtex(B, THREE.FloatType, SH); partU.uC.value = dtex(C, THREE.FloatType, SH); partU.uK.value = dtex(K, THREE.UnsignedByteType, SH);
     partU.uNSurf.value = meta.n_surface;
     const order = new Float32Array(N); for (let i = 0; i < N; i++) order[i] = i;
     const attr = new THREE.InstancedBufferAttribute(order, 1); attr.setUsage(THREE.DynamicDrawUsage);
@@ -324,8 +353,8 @@ function loadSimField() {
     const t = new THREE.Data3DTexture(half, j.w, j.h, j.frames);
     t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
     surfU.uDisp.value = t; surfU.uFrames.value = j.frames;
-    Object.assign(simInfo, { ready: true, w: j.w, h: j.h, frames: j.frames, scale: j.scale, data: buf });
-    const pts = []; for (let f = 0; f < j.frames; f++) pts.push(grab0.clone().add(grabDisp(f)));   // path of the grabbed point
+    Object.assign(simInfo, { ready: true, w: j.w, h: j.h, frames: j.frames, scale: j.scale, data: buf, src: j.src_frames, last: j.src_frames[j.src_frames.length - 1] });
+    const pts = []; for (let f = 0; f <= 62; f += 2) pts.push(grab0.clone().add(grabDisp(fieldIndex(f))));   // path of the grabbed point while held
     tube.geometry.dispose(); tube.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, .012, 10, false);
   }).catch(e => console.error('simulation field', e));
 }
@@ -449,15 +478,17 @@ const scenes = [
     partU.uHeat.value = 1 - e01(t, .2, 1.8);
     glyphs.forEach(g => g.material.opacity = 1 - e01(t, 0, .8)); st.params = 1; st.panelA = 1 - e01(t, 0, .8); st.loss = 1;
     boxMat.opacity = .85 * (1 - e01(t, 0, 1.2)); gridMat.opacity = .35 * (1 - e01(t, 0, 1));
-    tubeMat.uniforms.uOpacity.value = e01(t, .4, 1); probe.material.opacity = e01(t, .4, 1);
-    const s = e01(t, 1.2, 7.4); tubeMat.uniforms.uDraw.value = Math.max(.002, s);
-    surfU.uFrame.value = s * (simInfo.frames - 1); surfU.uDispAmp.value = 1;      // the MPM result, frame by frame
-    probe.position.copy(grab0).add(grabDisp(surfU.uFrame.value));
+    // the MPM result frame by frame: the instrument pulls along the tracked trajectory (frames 0-62),
+    // then lets go and the tissue springs back with its estimated parameters, shown in real time
+    const pull = Math.min(1, Math.max(0, (t - 1.2) / 4.4)), f = t < 5.6 ? 62 * pull : 62 + (simInfo.last - 62) * Math.min(1, (t - 5.6) / 1.8);
+    surfU.uFrame.value = fieldIndex(f); surfU.uDispAmp.value = 1 - e01(t, 7.4, 8.9);
+    tubeMat.uniforms.uDraw.value = Math.max(.002, pull); tubeMat.uniforms.uOpacity.value = e01(t, .4, 1) * (1 - e01(t, 6.0, 7.2));
+    probe.material.opacity = e01(t, .4, 1) * (1 - e01(t, 5.55, 5.85));            // the instrument releases the tissue
+    probe.position.copy(grab0).add(grabDisp(fieldIndex(Math.min(f, 62))));
     st.caption = ['07', 'Simulation', 'The tracked instrument trajectory drives the tissue, which answers with its own material.']; },
   (t, d) => { const o = e01(t, 0, .9);
     surfU.uStillMix.value = 1; surfU.uWipe.value = 1.0001; surfU.uRelief.value = 1; surfU.uLight.value = .35;
-    surfU.uOpacity.value = 1 - o; partU.uOpacity.value = 0; tubeMat.uniforms.uDraw.value = 1; tubeMat.uniforms.uOpacity.value = 1 - o; probe.material.opacity = 1 - o;
-    surfU.uFrame.value = simInfo.frames - 1; surfU.uDispAmp.value = 1 - o; probe.position.copy(grab0).add(grabDisp(simInfo.frames - 1).multiplyScalar(1 - o));
+    surfU.uOpacity.value = 1 - o; partU.uOpacity.value = 0;
     setRig(CAM.grab2, CAM.panels, e01(t, 0, 2));
     panels.forEach((p, k) => {
       const a = e01(t, .6 + k * .35, 1.6 + k * .35); p.material.opacity = a;
@@ -548,7 +579,7 @@ function overlay(i, t) {
 // ---------------- loop ----------------
 const chapEl = document.getElementById('fchapters'), bars = [];
 CH.forEach((c, i) => { const s = document.createElement('span'); s.title = c[0]; s.style.flex = c[1]; s.innerHTML = '<i></i>'; s.onclick = () => { clock = T0[i]; cur = -1; }; chapEl.appendChild(s); bars.push(s.firstChild); });
-const inputs = [vIn, vMask], results = [vSim, ...vNew];
+const inputs = [vIn], results = [vSim, ...vNew];
 let clock = 0, last = performance.now(), lastDraw = 0, playing = true, cur = -1, visible = true, hold = 0, live = false;
 const giveUp = new Set();
 // the videos a chapter shows; the film waits (and says so) while they are still loading
@@ -581,10 +612,18 @@ function tick(now) {
   i = CH.length - 1; while (i > 0 && T0[i] > clock) i--;
   if (i !== cur) { cur = i; onChapter(i); }
   const t = clock - T0[i];
+  if (i <= 1 && vIn.readyState >= 1) {             // the input video follows the film clock (0.3x), also on slow machines
+    const dur = vIn.duration || 2.52, want = Math.min(dur - .03, clock * .3);
+    const canSeek = vIn.seekable.length && vIn.seekable.end(vIn.seekable.length - 1) >= want;
+    if (canSeek && !vIn.seeking && Math.abs(vIn.currentTime - want) > .15) vIn.currentTime = want;
+    const run = playing && !waiting && want < dur - .05;
+    if (run && vIn.paused) vIn.play().catch(() => {}); else if (!run && !vIn.paused) vIn.pause();
+  }
   reset(); surfU.uTime.value = partU.uTime.value = now / 1000;
   partU.uView.value.set(glc.width, glc.height);
   scenes[i](t, CH[i][1]); cameraAt(clock); placeCamera();
   surf.visible = surfU.uOpacity.value > .005; surfMat.depthWrite = surfU.uOpacity.value > .99;
+  backU.uBack.value = (i === 7 || i === 8) && surfU.uOpacity.value > .99 ? 1 : 0; back.visible = backU.uBack.value > .5;
   boxL.visible = boxMat.opacity > .005; gridL.visible = gridMat.opacity > .005; tube.visible = tubeMat.uniforms.uOpacity.value > .005;
   probe.visible = probe.material.opacity > .005; glyphs.forEach(g => g.visible = g.material.opacity > .005); parts.visible = splat.ready && partU.uOpacity.value > .005;
   if (parts.visible) { camera.updateMatrixWorld(); sortSplats(); }

@@ -1,6 +1,6 @@
 {
- "n": 48800,
- "vol": 6.851446433145492e-06,
+ "n": 98800,
+ "vol": 3.384115242282389e-06,
  "density": 50000.0,
  "grid": 64,
  "cuboids": [
@@ -53,22 +53,28 @@
    ]
   }
  ],
+ "E": [
+  28843.990234375,
+  50000.08984375,
+  90343.5859375
+ ],
  "source": "pulling, release code, 4-parameter estimation (20 frames)",
  "stiffness_scale": 50,
  "viscosity_scale": 2,
  "nu_max": 0.45,
  "n_surface": 28800,
- "format": "byte planes: x,y,z lo; x,y,z hi; log-scale x3; quat x,y,z,w int8; opacity; rgb; E,nu,eta u8",
+ "n_interior": 70000,
+ "format": "surface block (byte planes): x,y,z lo; x,y,z hi; log-scale x3; quat x,y,z,w int8; opacity; rgb; E,nu,eta u8. interior block: parent lo,hi; camera depth lo,hi; E,nu,eta u8. An interior Gaussian is a copy of its surface parent moved along the camera ray.",
  "box": [
   [
-   0.5000048279762268,
-   0.6245623826980591,
+   0.5,
+   0.6243718862533569,
    0.6101783514022827
   ],
   [
-   1.4999796152114868,
-   1.3756264448165894,
-   1.3897358179092407
+   1.5,
+   1.375628113746643,
+   1.3898216485977173
   ]
  ],
  "log_scale": [
@@ -76,21 +82,20 @@
   -3.077376392832079
  ],
  "log_E": [
-  10.269657135009766,
-  11.411375045776367
+  10.269656939469646,
+  11.411375302216477
  ],
  "nu": [
-  0.3317873477935791,
+  0.3317872881889343,
   0.4860258102416992
  ],
  "log_eta": [
-  8.409061431884766,
-  8.60802936553955
+  8.40906147842443,
+  8.620556264294047
  ],
- "E": [
-  28843.990234375,
-  50000.08984375,
-  90343.5859375
+ "depth": [
+  40.89714050292969,
+  113.03105926513672
  ],
  "camera": {
   "scale": 0.01065357029349185,

@@ -42,7 +42,7 @@
     cv.addEventListener('webglcontextrestored', () => { msg.hidden = true; start(); }, { once: true });
 
     const { meta, P: P0, COLS, G } = data;   // P0: x y z mu lambda eta surface E
-    const N = meta.n, T = 256, ROWS = Math.ceil(N / T);            // particle textures T x T
+    const N = meta.n, T = 512, TH = Math.ceil(N / T);              // particle textures T x TH
     const NG = meta.grid, DX = 2 / NG, TILES = 8, GT = NG * TILES;   // grid tiled in a GT x GT texture
     const MASS = meta.density * meta.vol, VOL = meta.vol;
     const DT = +(qs.get('dt') || 8e-4);
@@ -61,16 +61,16 @@
       gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, gl.RGBA, fmt === gl.RGBA8 ? gl.UNSIGNED_BYTE : gl.FLOAT, d);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
-    const put = (t, d) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, T, T, gl.RGBA, gl.FLOAT, d); };
+    const put = (t, d) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, T, TH, gl.RGBA, gl.FLOAT, d); };
     const fbo = texs => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       texs.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
       gl.drawBuffers(texs.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return f; };
     const bindTex = (pr, list) => list.forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(pr.u[name], i); });
 
     // ---------- particle data ----------
-    const arr = () => new Float32Array(T * T * 4);
+    const arr = () => new Float32Array(T * TH * 4);
     const P = P0.slice();
-    const X0 = arr(), PAR = arr(), F0 = arr(), F1 = arr(), F2 = arr(), COL = new Uint8Array(T * T * 4), ZERO = arr();
+    const X0 = arr(), PAR = arr(), F0 = arr(), F1 = arr(), F2 = arr(), COL = new Uint8Array(T * TH * 4), ZERO = arr();
     // Time scaling for interaction: the estimated E is kept relative between particles but scaled up
     // (and nu capped) so that the tissue responds at hand speed; eta is scaled by the same time factor.
     const KS = meta.stiffness_scale, KV = meta.viscosity_scale, NU_MAX = meta.nu_max;
@@ -86,14 +86,14 @@
     }
     const CA = arr(), CB = arr();                       // rest covariance (xx xy xz yy | yz zz opacity)
     for (let i = 0; i < N; i++) { CA.set(G.subarray(i * 8, i * 8 + 4), i * 4); CB.set([G[i * 8 + 4], G[i * 8 + 5], G[i * 8 + 6], 0], i * 4); }
-    const tRest = tex(T, T, X0), tPar = tex(T, T, PAR), tCol = tex(T, T, COL, gl.RGBA8), tCovA = tex(T, T, CA), tCovB = tex(T, T, CB);
-    const mkState = () => ({ X: tex(T, T, X0), V: tex(T, T, ZERO), C0: tex(T, T, ZERO), C1: tex(T, T, ZERO), C2: tex(T, T, ZERO),
-      F0: tex(T, T, F0), F1: tex(T, T, F1), F2: tex(T, T, F2) });
+    const tRest = tex(T, TH, X0), tPar = tex(T, TH, PAR), tCol = tex(T, TH, COL, gl.RGBA8), tCovA = tex(T, TH, CA), tCovB = tex(T, TH, CB);
+    const mkState = () => ({ X: tex(T, TH, X0), V: tex(T, TH, ZERO), C0: tex(T, TH, ZERO), C1: tex(T, TH, ZERO), C2: tex(T, TH, ZERO),
+      F0: tex(T, TH, F0), F1: tex(T, TH, F1), F2: tex(T, TH, F2) });
     const resetState = s => { put(s.X, X0); for (const k of ['V', 'C0', 'C1', 'C2']) put(s[k], ZERO); put(s.F0, F0); put(s.F1, F1); put(s.F2, F2); };
     let A = mkState(), B = mkState();
     const fbVC = s => s._vc || (s._vc = fbo([s.V, s.C0, s.C1, s.C2]));
     const fbXF = s => s._xf || (s._xf = fbo([s.X, s.F0, s.F1, s.F2]));
-    const tS = [tex(T, T, ZERO), tex(T, T, ZERO), tex(T, T, ZERO)]; const fbS = fbo(tS);     // affine momentum rows
+    const tS = [tex(T, TH, ZERO), tex(T, TH, ZERO), tex(T, TH, ZERO)]; const fbS = fbo(tS);     // affine momentum rows
     const tG = tex(GT, GT, null), fbG = fbo([tG]);                                             // grid momentum / mass
     const tGV = tex(GT, GT, null), fbGV = fbo([tGV]);                                          // grid velocity
 
@@ -189,8 +189,9 @@
       mat3 C = 4. * INV_DX * INV_DX * Bm;
       float sp = length(nv);                              // safety: no runaway particle
       if (!(sp < 1e3)) { nv = vec3(0.); C = mat3(0.); } else if (sp > 6.) nv *= 6. / sp;
-      vec3 r = texelFetch(tRest,p,0).xyz - uAnchor;
-      if (uGrab > .5 && dot(r*vec3(1.,1.,.5), r*vec3(1.,1.,.5)) < uR*uR) nv = uDragV;
+      vec3 r = texelFetch(tRest,p,0).xyz - uAnchor;      // grabbed region with a soft rim, so the strain spreads out
+      float wg = uGrab * (1. - smoothstep(.45 * uR, uR, length(r * vec3(1., 1., .5))));
+      nv = mix(nv, uDragV, wg);
       mat3 Ct = transpose(C);
       oV = vec4(nv,0.); oC0 = vec4(Ct[0],0.); oC1 = vec4(Ct[1],0.); oC2 = vec4(Ct[2],0.);
     }`);
@@ -299,12 +300,12 @@
     }
 
     // ---------- positions read back without stalling (PBO + fence) ----------
-    const pbo = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, T * ROWS * 16, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    const Xc = new Float32Array(T * ROWS * 4), Xprev = new Float32Array(T * ROWS * 4); let fence = null, haveX = false;
+    const pbo = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, T * TH * 16, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const Xc = new Float32Array(T * TH * 4), Xprev = new Float32Array(T * TH * 4); let fence = null, haveX = false;
     function kickRead() {
       if (fence) return;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbXF(A)); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.readPixels(0, 0, T, ROWS, gl.RGBA, gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.readPixels(0, 0, T, TH, gl.RGBA, gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
     function pollRead() {
@@ -317,14 +318,16 @@
       haveX = true; return true;
     }
     const readXSync = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, fbXF(A)); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-      const out = new Float32Array(T * T * 4); gl.readPixels(0, 0, T, T, gl.RGBA, gl.FLOAT, out); return out; };
+      const out = new Float32Array(T * TH * 4); gl.readPixels(0, 0, T, TH, gl.RGBA, gl.FLOAT, out); return out; };
 
     // ---------- simulation step ----------
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-    const drag = { on: false, anchor: [0, 0, 0], cur: [0, 0, 0], target: [0, 0, 0], v: [0, 0, 0], r: .07 };
+    const drag = { on: false, anchor: [0, 0, 0], cur: [0, 0, 0], target: [0, 0, 0], v: [0, 0, 0], r: .09 };
+    // tissue resists large pulls: the grabbed point follows the cursor with an elastic limit
+    const LMAX = .3, limit = t => { const o = t.map((v, i) => v - drag.anchor[i]), L = Math.hypot(...o); if (L < 1e-9) return t; const k = LMAX * Math.tanh(L / LMAX) / L; return o.map((v, i) => drag.anchor[i] + v * k); };
     function substep() {
       gl.disable(gl.BLEND);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbS); gl.viewport(0, 0, T, T); gl.useProgram(pStress.p);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbS); gl.viewport(0, 0, T, TH); gl.useProgram(pStress.p);
       bindTex(pStress, [['tF0', A.F0], ['tF1', A.F1], ['tF2', A.F2], ['tC0', A.C0], ['tC1', A.C1], ['tC2', A.C2], ['tPar', tPar]]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbG); gl.viewport(0, 0, GT, GT); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -334,7 +337,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbGV); gl.useProgram(pGrid.p); bindTex(pGrid, [['tG', tG]]);
       gl.uniform3fv(pGrid.u.cubP, cubP); gl.uniform3fv(pGrid.u.cubS, cubS);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbVC(B)); gl.viewport(0, 0, T, T); gl.useProgram(pG2P.p);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbVC(B)); gl.viewport(0, 0, T, TH); gl.useProgram(pG2P.p);
       bindTex(pG2P, [['tX', A.X], ['tGV', tGV], ['tRest', tRest]]);
       gl.uniform3fv(pG2P.u.uAnchor, drag.anchor); gl.uniform3fv(pG2P.u.uDragV, drag.v); gl.uniform1f(pG2P.u.uR, drag.r); gl.uniform1f(pG2P.u.uGrab, drag.on ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -403,8 +406,8 @@
     });
     cv.addEventListener('pointermove', e => {
       const p = pos(e);
-      if (mode === 'drag') drag.target = unproject(p[0], p[1], drag.depth);
-      else if (mode === 'orbit') { cam.yaw = Math.max(-1.1, Math.min(1.1, cam.yaw + (p[0] - last[0]) * .005)); cam.pitch = Math.max(-.8, Math.min(.8, cam.pitch + (p[1] - last[1]) * .005)); wantSort = dirty = true; }
+      if (mode === 'drag') drag.target = limit(unproject(p[0], p[1], drag.depth));
+      else if (mode === 'orbit') { cam.yaw = Math.max(-1.1, Math.min(1.1, cam.yaw + (p[0] - last[0]) * .005)); cam.pitch = Math.max(-.8, Math.min(.8, cam.pitch - (p[1] - last[1]) * .005)); wantSort = dirty = true; }
       else hoverAt = p;
       last = p;
     });
