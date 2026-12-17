@@ -12,6 +12,7 @@
   (function () { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); })();
 </script>
 <link rel="preload" href="../intro/fonts/SourceSerif4-Roman.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="../intro/images/favicon-64.png">
 <link rel="stylesheet" href="static/style.css">
 </head>
 <body>
@@ -25,7 +26,10 @@
     <a href="https://english.seiee.sjtu.edu.cn/english/detail/842_802.htm">Xiaokang Yang</a>,
     <a href="https://shenwei1231.github.io/">Wei Shen</a>
   </p>
-  <p class="affil">Shanghai Jiao Tong University · Zhongshan Hospital, Fudan University</p>
+  <p class="affil">
+    <span class="org"><img class="chip" src="static/img/sjtu.webp" alt="" width="36" height="36">Shanghai Jiao Tong University</span>
+    <span class="org"><img src="static/img/zs.webp" alt="" width="36" height="36">Zhongshan Hospital, Fudan University</span>
+  </p>
   <p class="venue"><i>IEEE Transactions on Medical Imaging</i>, 2026 · work done in summer 2024</p>
   <nav class="buttons">
     <a class="btn" href="https://doi.org/10.1109/TMI.2026.3760776">
@@ -43,6 +47,7 @@
   <div class="stage">
     <canvas id="film" width="1600" height="900" aria-label="Animated overview of VDSim on the pulling clip"></canvas>
     <img class="film-poster" src="static/film/tex.jpg" alt="" aria-hidden="true">
+    <p class="film-status" role="status">Loading the animation…</p>
     <div class="film-ui">
       <button id="fplay" aria-label="Pause">Pause</button>
       <div id="fchapters"></div>
@@ -81,7 +86,9 @@
   <p>The <i>pulling</i> tissue with the parameters estimated from its video, simulated with MPM in your browser and rendered as 3D Gaussians. Drag the front surface; the borders are fixed as in the experiment. Drag the background to turn the view and scroll to zoom. So that the tissue answers at the speed of a mouse, all stiffnesses are scaled by the same factor; how they vary over the tissue is the estimated one.</p>
   <div class="sim-box">
     <canvas id="sim" aria-label="Interactive tissue simulation"></canvas>
-    <p id="sim-msg">The demo starts when you scroll here.</p>
+    <div id="sim-msg" role="status">The demo starts when you scroll here.</div>
+    <div class="sim-hint" hidden>Drag the tissue</div>
+    <div class="sim-legend" hidden><span>softer</span><i></i><span>stiffer</span><em>estimated Young's modulus</em></div>
   </div>
   <p class="sim-bar"><button class="btn small" id="sim-reset">Reset</button><button class="btn small" id="sim-heat" aria-pressed="false">Show Young's modulus</button></p>
 </section>
