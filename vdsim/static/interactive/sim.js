@@ -14,26 +14,11 @@
   };
   const freshCanvas = () => { const c = cv.cloneNode(false); cv.replaceWith(c); cv = c; };
 
-  // ---------- data (fetched once, with progress) ----------
-  const base = 'static/interactive/';
+  // ---------- data: the shared tissue model (static/tissue.js), fetched once ----------
   let data = null;
   async function load() {
-    const names = ['meta.json', 'particles.f32', 'colors.u8', 'gauss.f32'];
     say('Loading the tissue model…');
-    const rs = await Promise.all(names.map(n => fetch(base + n).then(r => { if (!r.ok) throw new Error(`${n}: HTTP ${r.status}`); return r; })));
-    const tot = rs.reduce((s, r) => s + (+r.headers.get('content-length') || 0), 0);
-    let got = 0;
-    const bufs = await Promise.all(rs.map(async r => {
-      if (!r.body || !tot) return r.arrayBuffer();
-      const rd = r.body.getReader(), parts = []; let n = 0;
-      for (;;) {
-        const { done, value } = await rd.read(); if (done) break;
-        parts.push(value); n += value.length; got += value.length;
-        say(`Loading the tissue model… ${Math.min(99, Math.round(got / tot * 100))}%`);
-      }
-      const u = new Uint8Array(n); let o = 0; for (const p of parts) { u.set(p, o); o += p.length; } return u.buffer;
-    }));
-    data = { meta: JSON.parse(new TextDecoder().decode(bufs[0])), P: new Float32Array(bufs[1]), COLS: new Uint8Array(bufs[2]), G: new Float32Array(bufs[3]) };
+    data = await window.vdsimTissue(f => { if (!data) say(`Loading the tissue model… ${Math.round(f * 100)}%`); });
   }
 
   // ---------- one GL session (re-run after a lost context) ----------
@@ -56,7 +41,7 @@
     }, { once: true });
     cv.addEventListener('webglcontextrestored', () => { msg.hidden = true; start(); }, { once: true });
 
-    const { meta, P: P0, COLS, G } = data;
+    const { meta, P: P0, COLS, G } = data;   // P0: x y z mu lambda eta surface E
     const N = meta.n, T = 256, ROWS = Math.ceil(N / T);            // particle textures T x T
     const NG = meta.grid, DX = 2 / NG, TILES = 8, GT = NG * TILES;   // grid tiled in a GT x GT texture
     const MASS = meta.density * meta.vol, VOL = meta.vol;

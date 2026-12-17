@@ -53,13 +53,56 @@
    ]
   }
  ],
+ "source": "pulling, release code, 4-parameter estimation (20 frames)",
+ "stiffness_scale": 50,
+ "viscosity_scale": 2,
+ "nu_max": 0.45,
+ "n_surface": 28800,
+ "format": "byte planes: x,y,z lo; x,y,z hi; log-scale x3; quat x,y,z,w int8; opacity; rgb; E,nu,eta u8",
+ "box": [
+  [
+   0.5000048279762268,
+   0.6245623826980591,
+   0.6101783514022827
+  ],
+  [
+   1.4999796152114868,
+   1.3756264448165894,
+   1.3897358179092407
+  ]
+ ],
+ "log_scale": [
+  -11.80213627856141,
+  -3.077376392832079
+ ],
+ "log_E": [
+  10.269657135009766,
+  11.411375045776367
+ ],
+ "nu": [
+  0.3317873477935791,
+  0.4860258102416992
+ ],
+ "log_eta": [
+  8.409061431884766,
+  8.60802936553955
+ ],
  "E": [
   28843.990234375,
   50000.08984375,
   90343.5859375
  ],
- "source": "pulling, release code, 4-parameter estimation (20 frames)",
- "stiffness_scale": 50,
- "viscosity_scale": 2,
- "nu_max": 0.45
+ "camera": {
+  "scale": 0.01065357029349185,
+  "mean": [
+   2.5012817424986507,
+   -1.7090282460893698,
+   76.44035340094342
+  ],
+  "fovx": 1.0239093368021417,
+  "fovy": 0.827347716677874,
+  "note": "camera = (x - 1) / scale + mean; image u = X/(Z 2 tan(fovx/2)) + 1/2"
+ },
+ "n_model": 222430,
+ "n_model_surface": 28800
 }

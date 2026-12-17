@@ -37,12 +37,14 @@ const camera = new THREE.PerspectiveCamera(32, W / H, .05, 50);
 // ---------------- assets ----------------
 const S = 'static/film/';
 const mkVideo = src => { const v = document.createElement('video'); v.src = src; v.muted = true; v.loop = false; v.playsInline = true; v.preload = 'auto'; return v; };
-const vIn = mkVideo(S + 'in.mp4'), vMask = mkVideo(S + 'mask.mp4'), vMae = mkVideo(S + 'mae.mp4');
+const vIn = mkVideo(S + 'in.mp4'), vMask = mkVideo(S + 'mask.mp4');
 const vSim = mkVideo('static/demo/1-1.mp4');
 const vNew = [mkVideo('static/demo/1-2.mp4'), mkVideo('static/demo/1-3.mp4'), mkVideo('static/demo/1-4.mp4')];
 [vSim, ...vNew].forEach(v => { v.preload = 'none'; });   // fetched in the background later, see onChapter
 const vtex = v => { const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace; return t; };
-const tIn = vtex(vIn), tMask = vtex(vMask), tMae = vtex(vMae);
+const tIn = vtex(vIn), tMask = vtex(vMask);
+// last input frame with every instrument removed (the input stops on this frame)
+const tClean = new THREE.TextureLoader().load(S + 'clean.jpg'); tClean.colorSpace = THREE.SRGBColorSpace;
 const tStill = new THREE.TextureLoader().load(S + 'tex.jpg'); tStill.colorSpace = THREE.SRGBColorSpace;
 await document.fonts.load('600 40px "Source Serif 4"').catch(() => {});
 const [depthJ, trajJ] = await Promise.all([fetch(S + 'depth.json').then(r => r.json()), fetch(S + 'traj.json').then(r => r.json())]);
@@ -111,7 +113,7 @@ vec3 simDisp(vec2 uv){ return texture(uDisp, vec3(uv.x, 1. - uv.y, (uFrame + .5)
 const surfU = {
   uDepth: { value: tDepth }, uRelief: { value: 0 }, uTime: { value: 0 },
   uDisp: { value: tDisp }, uFrame: { value: 0 }, uFrames: { value: 1 }, uDispAmp: { value: 0 },
-  uIn: { value: tIn }, uMae: { value: tMae }, uStill: { value: tStill }, uMask: { value: tMask },
+  uIn: { value: tIn }, uMae: { value: tClean }, uStill: { value: tStill }, uMask: { value: tMask },
   uWipe: { value: 0 }, uStillMix: { value: 0 }, uMaskViz: { value: 0 }, uDepthViz: { value: 0 },
   uHeat: { value: 0 }, uOpacity: { value: 1 }, uLight: { value: 0 },
 };
@@ -153,68 +155,121 @@ const surfMat = new THREE.ShaderMaterial({
 const surf = new THREE.Mesh(new THREE.PlaneGeometry(SX, SY, 320, 256), surfMat);
 scene.add(surf);
 
-// ---------------- gaussian particles ----------------
-const GX = 200, GY = 160, LAYERS = 9;
-const pos = [], uvA = [], layerA = [], rndA = [];
-for (let L = LAYERS - 1; L >= 0; L--) for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {   // surface layer drawn last
-  if (L > 0 && ((i * 7 + j * 13 + L * 5) % 3)) continue;
-  const u = (i + .5) / GX, v = (j + .5) / GY;
-  pos.push((u - .5) * SX, (v - .5) * SY, 0);
-  uvA.push(u, v); layerA.push(L); rndA.push(Math.random(), Math.random(), Math.random());
-}
-const pGeo = new THREE.BufferGeometry();
-pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-pGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvA, 2));
-pGeo.setAttribute('layer', new THREE.Float32BufferAttribute(layerA, 1));
-pGeo.setAttribute('rnd', new THREE.Float32BufferAttribute(rndA, 3));
-const layerCount = new Array(LAYERS).fill(0); layerA.forEach(l => layerCount[l]++);
+// ---------------- 3D Gaussians of the reconstruction, splatted as in 3DGS ----------------
+// The canonical model (all surface Gaussians and a subset of the thickened interior) is placed in
+// the film's image-and-depth space: centres through the camera projection, covariances through
+// its Jacobian. Each Gaussian is drawn as a projected 2D ellipse, sorted back to front.
+const LAYERS = 8, ST = 256;
 const partU = {
-  uDepth: { value: tDepth }, uRelief: { value: 1 }, uTime: { value: 0 },
+  uDepth: { value: tDepth }, uTime: { value: 0 },
   uDisp: surfU.uDisp, uFrame: surfU.uFrame, uFrames: surfU.uFrames, uDispAmp: surfU.uDispAmp,
-  uStill: { value: tStill }, uScatter: { value: 1 }, uLayers: { value: 0 }, uHeat: { value: 0 },
-  uOpacity: { value: 0 }, uSize: { value: 34 }, uLayerGap: { value: .045 },
+  uOpacity: { value: 0 }, uScatter: { value: 1 }, uLayers: { value: 0 }, uHeat: { value: 0 },
+  uA: { value: null }, uB: { value: null }, uC: { value: null }, uK: { value: null }, uNSurf: { value: 0 }, uView: { value: new THREE.Vector2(1, 1) },
 };
+const sGeo = new THREE.InstancedBufferGeometry();
+sGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
+sGeo.setIndex([0, 1, 2, 2, 1, 3]);
 const partMat = new THREE.ShaderMaterial({
-  uniforms: partU, transparent: true, depthWrite: true,
+  uniforms: partU, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,   // the ellipse basis may flip the winding
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   vertexShader: GLSL_COMMON + /* glsl */`
-    uniform float uScatter, uLayers, uSize, uLayerGap;
-    attribute float layer; attribute vec3 rnd;
-    varying vec2 vUv; varying float vA; varying float vL;
+    uniform sampler2D uA, uB, uC, uK; uniform vec2 uView; uniform float uOpacity, uScatter, uLayers, uHeat, uNSurf;
+    attribute float aIdx;
+    varying vec3 vCol; varying vec2 vPos; varying float vOp;
     void main(){
-      vUv = uv; vL = layer;
-      vec4 dg = texture2D(uDepth, uv);
-      float d = dg.r, grad = dg.g;
-      // depth-guided order: low-gradient surface points are thickened first
-      float appear = clamp(uLayers - layer - grad*.9 + 1., 0., 1.);
-      vA = layer < .5 ? 1. : appear;
-      vec3 p = position;
-      p.z = -${KZ.toFixed(2)} * d - layer * uLayerGap * appear;
-      p += simDisp(uv) * (1. - .06*layer);
-      vec3 s = (rnd - .5) * vec3(1.4, 1.2, 2.4);
-      p += s * uScatter + vec3(0., 0., .6) * uScatter * rnd.x;
-      p += .004 * sin(uTime*2. + rnd*30.);
-      vec4 mv = modelViewMatrix * vec4(p,1.);
-      gl_Position = projectionMatrix * mv;
-      gl_PointSize = uSize * (1. + .6*rnd.y) / -mv.z;
+      int id = int(aIdx + .5); ivec2 p = ivec2(id % ${ST}, id / ${ST});
+      vec4 A = texelFetch(uA, p, 0), B = texelFetch(uB, p, 0), C = texelFetch(uC, p, 0), K = texelFetch(uK, p, 0);
+      float appear = float(id) < uNSurf ? 1. : clamp(uLayers - C.w, 0., 1.);
+      float op = A.w * appear * uOpacity;
+      if (op < .004) { gl_Position = vec4(0., 0., 2., 1.); return; }
+      vec2 uv = vec2(A.x / ${SX.toFixed(2)} + .5, A.y / ${SY.toFixed(2)} + .5);
+      vec3 x = A.xyz;
+      x.z = mix(-${KZ.toFixed(2)} * texture(uDepth, uv).r, x.z, appear);     // interior Gaussians grow inward from the surface
+      vec3 r = fract(sin(vec3(float(id)) * vec3(12.9898, 78.233, 37.719)) * 43758.5453);
+      x += (r - .5) * vec3(1.4, 1.2, 2.4) * uScatter + vec3(0., 0., .6) * uScatter * r.x;
+      x += simDisp(uv);
+      vec4 t = modelViewMatrix * vec4(x, 1.);
+      float tz = -t.z;
+      if (tz < .05) { gl_Position = vec4(0., 0., 2., 1.); return; }
+      vec4 clip = projectionMatrix * t;
+      float fx = projectionMatrix[0][0] * uView.x * .5, fy = projectionMatrix[1][1] * uView.y * .5;
+      mat3 J = mat3(fx / tz, 0., 0.,   0., fy / tz, 0.,   fx * t.x / (tz * tz), fy * t.y / (tz * tz), 0.);
+      mat3 T2 = J * mat3(modelViewMatrix);
+      mat3 S = mat3(B.x, B.y, B.z,  B.y, B.w, C.x,  B.z, C.x, C.y);
+      mat3 c2 = T2 * S * transpose(T2);
+      float a = c2[0][0] + .3, b = c2[0][1], c = c2[1][1] + .3;           // + 0.3 px low-pass, as in 3DGS
+      float mid = .5 * (a + c), rad = length(vec2(.5 * (a - c), b));
+      float l1 = mid + rad, l2 = max(mid - rad, .1), cap = .1 * uView.y;
+      vec2 v1 = normalize(abs(b) > 1e-8 ? vec2(b, l1 - a) : (a >= c ? vec2(1., 0.) : vec2(0., 1.)));
+      vec2 major = min(sqrt(2. * l1), cap) * v1, minor = min(sqrt(2. * l2), cap) * vec2(v1.y, -v1.x);
+      vec2 corner = position.xy * 2.;
+      gl_Position = vec4(clip.xy / clip.w + (corner.x * major + corner.y * minor) / uView * 2., clip.z / clip.w, 1.);
+      vPos = corner;
+      vCol = mix(K.rgb, heatTint(K.rgb, C.z), uHeat);
+      vOp = op;
     }`,
-  fragmentShader: GLSL_COMMON + /* glsl */`
-    uniform sampler2D uStill; uniform float uHeat, uOpacity;
-    varying vec2 vUv; varying float vA; varying float vL;
+  fragmentShader: /* glsl */`
+    varying vec3 vCol; varying vec2 vPos; varying float vOp;
     void main(){
-      vec2 q = gl_PointCoord - .5; float r2 = dot(q,q);
-      if (r2 > .25 || vA * uOpacity < .02) discard;
-      // opaque core with a short soft rim: these points write depth, so a wide transparent halo
-      // would hide the points behind it and leave dark speckles
-      float g = smoothstep(.30, .50, exp(-r2*12.));
-      if (g < .01) discard;
-      vec3 c = texture2D(uStill, vUv).rgb * (1. - vL*.045);
-      c = mix(c, heatTint(c, heatField(vUv)), uHeat);
-      gl_FragColor = vec4(c, g * vA * uOpacity);
-      #include <colorspace_fragment>
+      float A = -dot(vPos, vPos); if (A < -4.) discard;
+      float al = min(.99, exp(A) * vOp); if (al < 1. / 255.) discard;
+      gl_FragColor = vec4(vCol * al, al);       // colours stay in display space, blended as in 3DGS
     }`,
 });
-const parts = new THREE.Points(pGeo, partMat);
-scene.add(parts);
+const parts = new THREE.Mesh(sGeo, partMat);
+parts.frustumCulled = false; parts.renderOrder = 2; parts.visible = false; scene.add(parts);
+const splat = { ready: false, n: 0, nSurf: 0, pos: null, order: null, attr: null, keys: null, model: 0, modelSurf: 0 };
+const dtex = (data, type) => { const t = new THREE.DataTexture(data, ST, ST, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+function loadSplats() {
+  if (loadSplats.started || !window.vdsimTissue) return; loadSplats.started = true;
+  window.vdsimTissue().then(({ meta, P, G, COLS }) => {
+    const N = meta.n, cam = meta.camera, k = 1 / cam.scale, tx = 2 * Math.tan(cam.fovx / 2), ty = 2 * Math.tan(cam.fovy / 2), zr = depthJ.hi - depthJ.lo;
+    const A = new Float32Array(ST * ST * 4), B = new Float32Array(ST * ST * 4), C = new Float32Array(ST * ST * 4), K = new Uint8Array(ST * ST * 4);
+    const lE0 = Math.log(2.8e4), lE1 = Math.log(9.1e4), keys = new Float32Array(N - meta.n_surface), db = [];
+    const gradAt = (u, v) => { const i = Math.min(DW - 1, Math.max(0, Math.round(u * (DW - 1)))), j = Math.min(DH - 1, Math.max(0, Math.round(v * (DH - 1)))); return depthJ.grad[j * DW + i]; };
+    for (let i = 0; i < N; i++) {
+      const X = (P[i * 8] - 1) * k + cam.mean[0], Y = (P[i * 8 + 1] - 1) * k + cam.mean[1], Z = (P[i * 8 + 2] - 1) * k + cam.mean[2];
+      const u = X / (Z * tx) + .5, v = Y / (Z * ty) + .5, n = (Z - depthJ.lo) / zr;
+      A[i * 4] = (u - .5) * SX; A[i * 4 + 1] = (.5 - v) * SY; A[i * 4 + 2] = -KZ * n; A[i * 4 + 3] = G[i * 8 + 6];
+      // Jacobian of (sim -> camera -> film space); film covariance = J Sigma J^T
+      const j00 = SX / (Z * tx) * k, j02 = -SX * X / (Z * Z * tx) * k, j11 = -SY / (Z * ty) * k, j12 = SY * Y / (Z * Z * ty) * k, j22 = -KZ / zr * k;
+      const g = i * 8, sxx = G[g], sxy = G[g + 1], sxz = G[g + 2], syy = G[g + 3], syz = G[g + 4], szz = G[g + 5];
+      B[i * 4] = j00 * j00 * sxx + 2 * j00 * j02 * sxz + j02 * j02 * szz;            // xx
+      B[i * 4 + 1] = j00 * (j11 * sxy + j12 * sxz) + j02 * (j11 * syz + j12 * szz);   // xy
+      B[i * 4 + 2] = j22 * (j00 * sxz + j02 * szz);                                   // xz
+      B[i * 4 + 3] = j11 * j11 * syy + 2 * j11 * j12 * syz + j12 * j12 * szz;         // yy
+      C[i * 4] = j22 * (j11 * syz + j12 * szz);                                       // yz
+      C[i * 4 + 1] = j22 * j22 * szz;                                                  // zz
+      C[i * 4 + 2] = (Math.log(P[i * 8 + 7]) - lE0) / (lE1 - lE0);                     // estimated E, .5 = initial value
+      if (i >= meta.n_surface) db.push([i, n - depthAt(u, v), gradAt(u, v)]);
+      K[i * 4] = COLS[i * 3]; K[i * 4 + 1] = COLS[i * 3 + 1]; K[i * 4 + 2] = COLS[i * 3 + 2]; K[i * 4 + 3] = 255;
+    }
+    // thickening order: shallow interior first, and flat (low depth gradient) regions first
+    const ds = db.map(d => d[1]).sort((a, b) => a - b), hi = Math.max(1e-6, ds[Math.floor(ds.length * .95)]);
+    db.forEach(([i, d, gr], j) => { const key = Math.min(1, Math.max(0, d / hi)) * (LAYERS - 1) + gr * .9 - 1; C[i * 4 + 3] = key; keys[j] = key; });
+    partU.uA.value = dtex(A, THREE.FloatType); partU.uB.value = dtex(B, THREE.FloatType); partU.uC.value = dtex(C, THREE.FloatType); partU.uK.value = dtex(K, THREE.UnsignedByteType);
+    partU.uNSurf.value = meta.n_surface;
+    const order = new Float32Array(N); for (let i = 0; i < N; i++) order[i] = i;
+    const attr = new THREE.InstancedBufferAttribute(order, 1); attr.setUsage(THREE.DynamicDrawUsage);
+    sGeo.setAttribute('aIdx', attr); sGeo.instanceCount = N;
+    Object.assign(splat, { ready: true, n: N, nSurf: meta.n_surface, pos: A, order, attr, keys, model: meta.n_model || N, modelSurf: meta.n_model_surface || meta.n_surface });
+  }).catch(e => console.error('tissue model', e));
+}
+const sortCount = new Uint32Array(65536);
+let sortDepth = null, sortKey = null;
+function sortSplats() {     // back to front along the camera's view direction (16-bit counting sort)
+  const N = splat.n, A = splat.pos, m = camera.matrixWorldInverse.elements;
+  if (!sortDepth) { sortDepth = new Float32Array(N); sortKey = new Uint16Array(N); }
+  let lo = 1e9, hi = -1e9;
+  for (let i = 0; i < N; i++) { const z = m[2] * A[i * 4] + m[6] * A[i * 4 + 1] + m[10] * A[i * 4 + 2]; sortDepth[i] = z; if (z < lo) lo = z; if (z > hi) hi = z; }
+  const sc = 65535 / Math.max(1e-6, hi - lo); sortCount.fill(0);
+  for (let i = 0; i < N; i++) { const kk = (sortDepth[i] - lo) * sc | 0; sortKey[i] = kk; sortCount[kk]++; }   // most negative view z = farthest first
+  for (let i = 1; i < 65536; i++) sortCount[i] += sortCount[i - 1];
+  const o = splat.order; for (let i = N - 1; i >= 0; i--) o[--sortCount[sortKey[i]]] = i;
+  splat.attr.needsUpdate = true;
+}
+const interiorShown = L => { let s = 0; const ks = splat.keys; if (!ks) return 0; for (let i = 0; i < ks.length; i++) s += Math.min(1, Math.max(0, L - ks[i])); return ks.length ? s / ks.length : 0; };
 
 // ---------------- MPM domain ----------------
 const boxMat = new THREE.LineBasicMaterial({ color: 0xee8a6c, transparent: true, opacity: 0 });
@@ -365,8 +420,8 @@ const scenes = [
   (t, d) => { setRig(CAM.frontNear, CAM.front, t / d);
     surfU.uMaskViz.value = .8 * (1 - e01(t, 2.6, 3.4)); surfU.uWipe.value = e01(t, .3, 3.2) * 1.0001;
     st.caption = ['02', 'Inpainting', 'Instruments are removed so that the tissue can be reconstructed.']; },
-  (t, d) => { surfU.uWipe.value = 1.0001; surfU.uStillMix.value = e01(t, 0, .5);
-    surfU.uDepthViz.value = e01(t, .3, 1.3) * (1 - e01(t, 4.2, 5.4));
+  (t, d) => { surfU.uWipe.value = 1.0001; surfU.uStillMix.value = e01(t, .8, 1.1);   // switch to the frame-0 texture under the depth colours
+    surfU.uDepthViz.value = e01(t, .1, .8) * (1 - e01(t, 4.2, 5.4));
     surfU.uRelief.value = e01(t, 1.3, 3.8); surfU.uLight.value = e01(t, 1.3, 3.8);
     setRig(CAM.front, CAM.oblique, e01(t, 1.2, d));
     st.caption = ['03', 'Depth', 'Monocular depth, aligned to the scene, gives the tissue its shape.']; },
@@ -378,8 +433,7 @@ const scenes = [
   (t, d) => { surfU.uOpacity.value = 0; surfU.uRelief.value = 1; partU.uOpacity.value = 1; partU.uScatter.value = 0;
     partU.uLayers.value = (LAYERS + 1) * e01(t, .6, 4.6);
     setRig(CAM.oblique2, CAM.side, e01(t, 0, 3.5));
-    let c = 0; for (let l = 0; l < LAYERS; l++) c += layerCount[l] * Math.min(1, Math.max(0, partU.uLayers.value - l));
-    st.counter = Math.round(c * 2.5);
+    st.counter = Math.round(splat.modelSurf + (splat.model - splat.modelSurf) * interiorShown(partU.uLayers.value));   // counts of the full model
     st.caption = ['05', 'Depth-guided surface thickening', 'Flat surface regions are thickened first, giving MPM a volume to simulate.']; },
   (t, d) => { surfU.uOpacity.value = 0; partU.uOpacity.value = 1; partU.uScatter.value = 0; partU.uLayers.value = LAYERS + 1;
     partU.uHeat.value = e01(t, .8, 2.2);
@@ -494,7 +548,7 @@ function overlay(i, t) {
 // ---------------- loop ----------------
 const chapEl = document.getElementById('fchapters'), bars = [];
 CH.forEach((c, i) => { const s = document.createElement('span'); s.title = c[0]; s.style.flex = c[1]; s.innerHTML = '<i></i>'; s.onclick = () => { clock = T0[i]; cur = -1; }; chapEl.appendChild(s); bars.push(s.firstChild); });
-const inputs = [vIn, vMask, vMae], results = [vSim, ...vNew];
+const inputs = [vIn, vMask], results = [vSim, ...vNew];
 let clock = 0, last = performance.now(), lastDraw = 0, playing = true, cur = -1, visible = true, hold = 0, live = false;
 const giveUp = new Set();
 // the videos a chapter shows; the film waits (and says so) while they are still loading
@@ -502,8 +556,9 @@ const needs = i => (i <= 2 ? inputs : i === 8 ? results : []);
 const playingNow = () => (cur <= 2 ? inputs : cur === 8 ? results : []);
 function onChapter(i) {
   if (i === 0) inputs.forEach(v => { v.currentTime = 0; v.playbackRate = .3; if (playing) v.play().catch(() => {}); });
+  if (i === 2) inputs.forEach(v => { v.pause(); if (v.duration) v.currentTime = Math.max(0, v.duration - .03); });   // hold the last frame
   if (i === 3) inputs.forEach(v => v.pause());
-  if (i === 2 || i === 4) loadSimField();
+  if (i === 2 || i === 4) { loadSimField(); loadSplats(); }
   if (i === 4) results.forEach(v => { if (v.preload !== 'auto') { v.preload = 'auto'; v.load(); } });
   if (i === 8) results.forEach(v => { if (v.preload !== 'auto') { v.preload = 'auto'; v.load(); } v.currentTime = 0; if (playing) v.play().catch(() => {}); });
   if (i === 9) results.forEach(v => v.pause());
@@ -515,7 +570,8 @@ function tick(now) {
   if (now - lastDraw < 15) return;                 // at most ~60 frames per second
   const step = Math.min(.1, (now - lastDraw) / 1000); lastDraw = now;
   let i = CH.length - 1; while (i > 0 && T0[i] > clock) i--;
-  let waiting = playing && (needs(i).some(v => !v.ended && !v.error && v.readyState < 3) || (i === 7 && !simInfo.ready));
+  const minState = i === 2 ? 2 : 3;                 // chapter 2 holds a paused frame, it needs no future data
+  let waiting = playing && (needs(i).some(v => !v.ended && !v.error && v.readyState < minState) || (i === 7 && !simInfo.ready) || (i >= 4 && i <= 6 && !splat.ready));
   if (waiting && hold > 8) giveUp.add(i);           // never wait forever (e.g. data saver blocks preloading)
   if (giveUp.has(i)) waiting = false;
   if (playing && !waiting) clock = (clock + step) % TOT;
@@ -526,11 +582,12 @@ function tick(now) {
   if (i !== cur) { cur = i; onChapter(i); }
   const t = clock - T0[i];
   reset(); surfU.uTime.value = partU.uTime.value = now / 1000;
-  partU.uSize.value = 46 * glc.height / 900;        // point sizes are in pixels of the drawing buffer
+  partU.uView.value.set(glc.width, glc.height);
   scenes[i](t, CH[i][1]); cameraAt(clock); placeCamera();
   surf.visible = surfU.uOpacity.value > .005; surfMat.depthWrite = surfU.uOpacity.value > .99;
   boxL.visible = boxMat.opacity > .005; gridL.visible = gridMat.opacity > .005; tube.visible = tubeMat.uniforms.uOpacity.value > .005;
-  probe.visible = probe.material.opacity > .005; glyphs.forEach(g => g.visible = g.material.opacity > .005); parts.visible = partU.uOpacity.value > .005;
+  probe.visible = probe.material.opacity > .005; glyphs.forEach(g => g.visible = g.material.opacity > .005); parts.visible = splat.ready && partU.uOpacity.value > .005;
+  if (parts.visible) { camera.updateMatrixWorld(); sortSplats(); }
   renderer.render(scene, camera);
   if (!live && (vIn.readyState >= 2 || i > 2)) { live = true; stage.classList.add('live'); if (!holdShown) setStatus(''); }
   octx.clearRect(0, 0, W, H);
@@ -546,5 +603,5 @@ new IntersectionObserver(es => es.forEach(e => {
   playingNow().forEach(v => (visible && playing && !v.ended ? v.play().catch(() => {}) : v.pause()));
 })).observe(stage);
 const qs = new URLSearchParams(location.search);
-if (qs.has('t')) { clock = +qs.get('t'); playing = false; loadSimField(); }   // for previews: ?t=<seconds>
+if (qs.has('t')) { clock = +qs.get('t'); playing = false; loadSimField(); loadSplats(); }   // for previews: ?t=<seconds>
 requestAnimationFrame(tick);
