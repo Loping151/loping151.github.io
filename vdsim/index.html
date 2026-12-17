@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
 <title>VDSim: Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</title>
 <meta name="description" content="VDSim builds physics-based tissue deformation simulations directly from monocular surgical videos. IEEE TMI 2026.">
 <meta property="og:title" content="VDSim (IEEE TMI 2026)">
@@ -12,33 +13,36 @@
 <body>
 
 <header class="hero">
+  <p class="venue">IEEE Transactions on Medical Imaging · 2026</p>
+  <p class="note">Work done in summer 2024.</p>
+  <h1>Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</h1>
+  <p class="authors">
+    <a href="https://wangkailing151.com">Kailing Wang</a>,
+    <span>Chen Yang</span>,
+    <span>Keyang Zhao</span>,
+    <a href="https://english.seiee.sjtu.edu.cn/english/detail/842_802.htm">Xiaokang Yang</a>,
+    <a href="https://shenwei1231.github.io/">Wei Shen</a><sup>✉</sup>
+  </p>
+  <p class="affil">Shanghai Jiao Tong University · Zhongshan Hospital, Fudan University</p>
+  <nav class="links">
+    <a href="https://doi.org/10.1109/TMI.2026.3760776">Paper</a>
+    <a class="off" title="Coming soon">Code · soon</a>
+    <a href="#videos">Videos</a>
+    <a href="#bib">BibTeX</a>
+  </nav>
+</header>
+
+<div class="stage-wrap">
   <div class="stage">
-    <canvas id="film" width="1280" height="720" aria-label="Animated overview of VDSim"></canvas>
+    <canvas id="film" width="1600" height="900" aria-label="Animated overview of VDSim on the pulling clip"></canvas>
     <div class="film-ui">
       <button id="fplay" aria-label="Pause">❚❚</button>
       <div id="fchapters"></div>
-      <button id="frec" title="Record the animation as a WebM file">REC</button>
+      <button id="frec" title="Record one loop as a WebM file">REC</button>
     </div>
   </div>
-  <div class="head">
-    <p class="venue">IEEE Transactions on Medical Imaging, 2026</p>
-    <h1><span class="name">VDSim</span>Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</h1>
-    <p class="authors">
-      <a href="https://wangkailing151.com">Kailing Wang</a>,
-      <span>Chen Yang</span>,
-      <span>Keyang Zhao</span>,
-      <a href="https://english.seiee.sjtu.edu.cn/english/detail/842_802.htm">Xiaokang Yang</a>,
-      <a href="https://shenwei1231.github.io/">Wei Shen</a><sup>✉</sup>
-    </p>
-    <p class="affil">Shanghai Jiao Tong University &nbsp;·&nbsp; Zhongshan Hospital, Fudan University</p>
-    <nav class="links">
-      <a href="https://doi.org/10.1109/TMI.2026.3760776">Paper</a>
-      <a class="off" title="Coming soon">Code (soon)</a>
-      <a href="#videos">Videos</a>
-      <a href="#bib">BibTeX</a>
-    </nav>
-  </div>
-</header>
+  <p class="cap">Overview, rendered live in your browser from the <i>pulling</i> clip of EndoNeRF.</p>
+</div>
 
 <main>
 <section>
@@ -48,9 +52,11 @@
 </section>
 
 <section>
-  <h2>Overview</h2>
-  <figure class="fig-narrow"><img src="static/img/shen1.webp" alt="VDSim system overview" width="1142" height="1140" loading="lazy"></figure>
-  <figure><img src="static/img/shen2.webp" alt="VDSim method" width="1600" height="592" loading="lazy"></figure>
+  <h2>Method</h2>
+  <div class="figs">
+    <figure><img src="static/img/shen1.webp" alt="VDSim system overview" width="1142" height="1140" loading="lazy"></figure>
+    <figure><img src="static/img/shen2.webp" alt="Parameter estimation" width="1600" height="592" loading="lazy"></figure>
+  </div>
 </section>
 
 <section id="videos">
@@ -63,9 +69,9 @@
 <section>
   <h2>Comparison</h2>
   <div class="labels l3"><span>Pcd-Taichi</span><span>Mesh-Taichi</span><span>PhysGS*</span></div>
-  <div class="vrow sync"><video src="static/fig4/v3d-1.mp4"></video><video src="static/fig4/v3d-2.mp4"></video><video src="static/fig4/v3d-3.mp4"></video></div>
+  <div class="vrow sync clean"><video data-k="v3d-1"></video><video data-k="v3d-2"></video><video data-k="v3d-3"></video></div>
   <div class="labels l3"><span>PhysGS</span><span>SimEndoGS</span><span class="ours">VDSim</span></div>
-  <div class="vrow sync"><video src="static/fig4/v3d-5.mp4"></video><video src="static/fig4/v3d-6.mp4"></video><video src="static/fig4/v3d-4.mp4"></video></div>
+  <div class="vrow sync clean"><video data-k="v3d-5"></video><video data-k="v3d-6"></video><video data-k="v3d-4"></video></div>
 </section>
 
 <section>
@@ -86,10 +92,10 @@
 </section>
 </main>
 
-<footer>© 2026 the authors · <a href="../intro/">Kailing Wang</a></footer>
+<footer>© 2026 the authors · <a href="https://wangkailing151.com">Kailing Wang</a></footer>
 
 <div id="modal"><video controls playsinline></video></div>
 <script src="static/page.js"></script>
-<script src="static/film.js"></script>
+<script type="module" src="static/film.js"></script>
 </body>
 </html>

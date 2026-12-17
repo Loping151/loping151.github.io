@@ -16,6 +16,14 @@
     more.appendChild(r);
   }
 
+  // Fig. 4 videos have their white background replaced by the page colour (one file per theme)
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const setTheme = () => document.querySelectorAll('video[data-k]').forEach(v => {
+    const t = v.currentTime, src = `${V}fig4/${v.dataset.k}_${dark.matches ? 'dark' : 'light'}.mp4`;
+    if (!v.src.endsWith(src)) { v.src = src; if (t) { v.currentTime = t; v.play().catch(() => {}); } }
+  });
+  setTheme(); dark.addEventListener('change', setTheme);
+
   document.querySelectorAll('.vrow.sync').forEach(row => {
     const vs = [...row.querySelectorAll('video')];
     vs.forEach(v => { v.muted = true; v.playsInline = true; v.preload = 'metadata'; });
