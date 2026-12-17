@@ -8,47 +8,57 @@
 <meta name="description" content="VDSim builds physics-based tissue deformation simulations directly from monocular surgical videos. IEEE TMI 2026.">
 <meta property="og:title" content="VDSim (IEEE TMI 2026)">
 <meta property="og:image" content="static/img/shen1.webp">
+<link rel="preload" href="../intro/fonts/SourceSerif4-Roman.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="static/style.css">
 </head>
 <body>
 
 <header class="hero">
-  <p class="venue">IEEE Transactions on Medical Imaging · 2026</p>
-  <p class="note">Work done in summer 2024.</p>
   <h1>Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos</h1>
   <p class="authors">
     <a href="https://wangkailing151.com">Kailing Wang</a>,
     <span>Chen Yang</span>,
     <span>Keyang Zhao</span>,
     <a href="https://english.seiee.sjtu.edu.cn/english/detail/842_802.htm">Xiaokang Yang</a>,
-    <a href="https://shenwei1231.github.io/">Wei Shen</a><sup>✉</sup>
+    <a href="https://shenwei1231.github.io/">Wei Shen</a>
   </p>
   <p class="affil">Shanghai Jiao Tong University · Zhongshan Hospital, Fudan University</p>
-  <nav class="links">
+  <p class="venue"><i>IEEE Transactions on Medical Imaging</i>, 2026. Work done in summer 2024.</p>
+  <p class="links">
     <a href="https://doi.org/10.1109/TMI.2026.3760776">Paper</a>
-    <a class="off" title="Coming soon">Code · soon</a>
+    <span class="off">Code (coming soon)</span>
+    <a href="#try">Interactive demo</a>
     <a href="#videos">Videos</a>
     <a href="#bib">BibTeX</a>
-  </nav>
+  </p>
 </header>
 
 <div class="stage-wrap">
   <div class="stage">
     <canvas id="film" width="1600" height="900" aria-label="Animated overview of VDSim on the pulling clip"></canvas>
     <div class="film-ui">
-      <button id="fplay" aria-label="Pause">❚❚</button>
+      <button id="fplay" aria-label="Pause">Pause</button>
       <div id="fchapters"></div>
-      <button id="frec" title="Record one loop as a WebM file">REC</button>
     </div>
   </div>
-  <p class="cap">Overview, rendered live in your browser from the <i>pulling</i> clip of EndoNeRF.</p>
+  <p class="cap">An overview of the method, drawn live in the browser from the <i>pulling</i> clip of EndoNeRF.</p>
 </div>
 
 <main>
 <section>
   <h2>Abstract</h2>
   <p>Realistic and data-driven simulation of tissue deformation is highly valuable for training and planning in minimally invasive surgery (MIS), yet current solutions are often cost-prohibitive, limited in scenario diversity, and reliant on manufactured phantoms. Although recent methods integrate physical dynamics into reconstructed environments, these methods fall short in surgical contexts due to geometric inconsistencies when building models from monocular videos and inadequate physical models for soft tissues.</p>
-  <p>We propose <b>VDSim</b>, an automated system that constructs physics-based tissue deformation simulations directly from monocular surgical videos. First, we construct a geometrically consistent simulation environment by maintaining a canonical 3D scene represented by 3D Gaussians coupled with a deformation field, through multi-stage optimization with trajectory and geometric regularization. Second, we implement a specialized visco-elastic model and jointly optimize Young's modulus, Poisson's ratio, the viscosity coefficient, and the relaxation parameter for each particle by minimizing the discrepancy between observed videos and differentiable MPM simulation results. Extensive evaluations in various surgical scenarios demonstrate that VDSim successfully generates patient-specific, realistic simulations from clinical videos.</p>
+  <p>We propose VDSim, an automated system that constructs physics-based tissue deformation simulations directly from monocular surgical videos. First, we construct a geometrically consistent simulation environment by maintaining a canonical 3D scene represented by 3D Gaussians coupled with a deformation field, through multi-stage optimization with trajectory and geometric regularization. Second, we implement a specialized visco-elastic model and jointly optimize Young's modulus, Poisson's ratio, the viscosity coefficient, and the relaxation parameter for each particle by minimizing the discrepancy between observed videos and differentiable MPM simulation results. Extensive evaluations in various surgical scenarios demonstrate that VDSim successfully generates patient-specific, realistic simulations from clinical videos.</p>
+</section>
+
+<section id="try">
+  <h2>Try it</h2>
+  <p>The <i>pulling</i> tissue with the parameters estimated from the video, simulated with MPM in your browser. Drag the front surface of the tissue; its borders are fixed as in the experiment. Drag the background to turn the view, scroll to zoom.</p>
+  <div class="sim-box">
+    <canvas id="sim" aria-label="Interactive tissue simulation"></canvas>
+    <p id="sim-msg">Loading…</p>
+  </div>
+  <p class="sim-bar"><button id="sim-reset">Reset</button> <button id="sim-heat" aria-pressed="false">Show Young's modulus</button></p>
 </section>
 
 <section>
@@ -61,8 +71,8 @@
 
 <section id="videos">
   <h2>Demos</h2>
-  <div class="vrow single"><video src="static/demo/guide.mp4" autoplay loop muted playsinline></video></div>
-  <div class="labels l5"><span>Input video</span><span>Trajectory-driven simulation</span><span class="span3">New interactions with the estimated parameters</span></div>
+  <div class="vrow single sync"><video data-src="demo/guide.mp4" loop></video></div>
+  <div class="labels l5"><span>Input video</span><span>Simulation along the input trajectory</span><span class="span3">New interactions with the estimated parameters</span></div>
   <div id="demos"></div>
 </section>
 
@@ -75,14 +85,14 @@
 </section>
 
 <section>
-  <h2>More Comparisons</h2>
+  <h2>More comparisons</h2>
   <div class="labels l5"><span class="ours">VDSim</span><span>PhysGS</span><span>Pcd-Taichi</span><span>Mesh-Taichi</span><span>w/o PE</span></div>
   <div id="more"></div>
 </section>
 
 <section id="bib">
   <h2>BibTeX</h2>
-<pre>@article{wang2026vdsim,
+<pre>@article{wang2024vdsim,
   title   = {Visually Realistic Tissue Deformation Simulation from Monocular Surgical Videos},
   author  = {Wang, Kailing and Yang, Chen and Zhao, Keyang and Yang, Xiaokang and Shen, Wei},
   journal = {IEEE Transactions on Medical Imaging},
@@ -92,10 +102,11 @@
 </section>
 </main>
 
-<footer>© 2026 the authors · <a href="https://wangkailing151.com">Kailing Wang</a></footer>
+<footer><a href="https://wangkailing151.com">Kailing Wang</a> · 2026</footer>
 
 <div id="modal"><video controls playsinline></video></div>
 <script src="static/page.js"></script>
 <script type="module" src="static/film.js"></script>
+<script src="static/interactive/sim.js"></script>
 </body>
 </html>
