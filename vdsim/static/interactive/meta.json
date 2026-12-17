@@ -1,6 +1,6 @@
 {
- "n": 36000,
- "vol": 9.287516276041667e-06,
+ "n": 48800,
+ "vol": 6.851446433145492e-06,
  "density": 50000.0,
  "grid": 64,
  "cuboids": [
@@ -58,5 +58,8 @@
   50000.08984375,
   90343.5859375
  ],
- "source": "pulling, release code, 4-parameter estimation (20 frames)"
+ "source": "pulling, release code, 4-parameter estimation (20 frames)",
+ "stiffness_scale": 50,
+ "viscosity_scale": 2,
+ "nu_max": 0.45
 }

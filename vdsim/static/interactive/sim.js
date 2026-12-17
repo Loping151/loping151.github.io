@@ -4,6 +4,7 @@
 // conditions of the experiment config. Only the front (reconstructed) surface can be grabbed.
 (async function () {
   const cv = document.getElementById('sim'), msg = document.getElementById('sim-msg');
+  msg.textContent = 'Loading…';
   const gl = cv.getContext('webgl2', { antialias: true, premultipliedAlpha: false });
   const fail = t => { msg.textContent = t; msg.hidden = false; };
   if (!gl) return fail('This demo needs WebGL2.');
@@ -11,16 +12,17 @@
     return fail('This demo needs float render targets (EXT_color_buffer_float, EXT_float_blend).');
 
   const base = 'static/interactive/';
-  const [meta, pbuf, cbuf] = await Promise.all([
+  const [meta, pbuf, cbuf, gbuf] = await Promise.all([
     fetch(base + 'meta.json').then(r => r.json()),
     fetch(base + 'particles.f32').then(r => r.arrayBuffer()),
     fetch(base + 'colors.u8').then(r => r.arrayBuffer()),
+    fetch(base + 'gauss.f32').then(r => r.arrayBuffer()),
   ]);
   const N = meta.n, T = 256;                      // particle textures T x T
   const NG = meta.grid, DX = 2 / NG, TILES = 8, GT = NG * TILES;   // grid tiled in a GT x GT texture
   const MASS = meta.density * meta.vol, VOL = meta.vol;
-  const DT = 5e-4, SUBSTEPS = +(new URLSearchParams(location.search).get('steps') || 16);
-  const P = new Float32Array(pbuf), COLS = new Uint8Array(cbuf);
+  const DT = 4e-4, SUBSTEPS = +(new URLSearchParams(location.search).get('steps') || 20);
+  const P = new Float32Array(pbuf), COLS = new Uint8Array(cbuf), G = new Float32Array(gbuf);
 
   // ---------- GL helpers ----------
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -42,13 +44,20 @@
   // ---------- particle data ----------
   const arr = () => new Float32Array(T * T * 4);
   const X0 = arr(), PAR = arr(), F0 = arr(), F1 = arr(), F2 = arr(), COL = new Uint8Array(T * T * 4);
+  // Time scaling for interaction: the estimated E is kept relative between particles but scaled up
+  // (and nu capped) so that the tissue responds at hand speed; eta is scaled by the same time factor.
+  const KS = meta.stiffness_scale, KV = meta.viscosity_scale, NU_MAX = meta.nu_max;
   for (let i = 0; i < N; i++) {
+    { const E = P[i * 8 + 7] * KS, mu0 = P[i * 8 + 3], nu = Math.min(NU_MAX, E / KS / (2 * mu0) - 1);
+      P[i * 8 + 3] = E / (2 * (1 + nu)); P[i * 8 + 4] = E * nu / ((1 + nu) * (1 - 2 * nu)); P[i * 8 + 5] *= KV; }
     X0.set([P[i * 8], P[i * 8 + 1], P[i * 8 + 2], P[i * 8 + 6]], i * 4);          // xyz, surface flag
     PAR.set([P[i * 8 + 3], P[i * 8 + 4], P[i * 8 + 5], P[i * 8 + 7]], i * 4);     // mu, lambda, eta, E
     F0[i * 4] = 1; F1[i * 4 + 1] = 1; F2[i * 4 + 2] = 1;
     COL.set([COLS[i * 3], COLS[i * 3 + 1], COLS[i * 3 + 2], 255], i * 4);
   }
-  const tRest = tex(T, T, X0), tPar = tex(T, T, PAR), tCol = tex(T, T, COL, gl.RGBA8);
+  const CA = arr(), CB = arr();                       // rest covariance (xx xy xz yy | yz zz opacity)
+  for (let i = 0; i < N; i++) { CA.set(G.subarray(i * 8, i * 8 + 4), i * 4); CB.set([G[i * 8 + 4], G[i * 8 + 5], G[i * 8 + 6], 0], i * 4); }
+  const tRest = tex(T, T, X0), tPar = tex(T, T, PAR), tCol = tex(T, T, COL, gl.RGBA8), tCovA = tex(T, T, CA), tCovB = tex(T, T, CB);
   const mkState = () => ({ X: tex(T, T, X0), V: tex(T, T, arr()), C0: tex(T, T, arr()), C1: tex(T, T, arr()), C2: tex(T, T, arr()),
     F0: tex(T, T, F0), F1: tex(T, T, F1), F2: tex(T, T, F2) });
   let A = mkState(), B = mkState();
@@ -169,52 +178,68 @@
     oX = x; oF0 = vec4(Ft[0],0.); oF1 = vec4(Ft[1],0.); oF2 = vec4(Ft[2],0.);
   }`);
 
-  // render: gaussian splats
-  const pDraw = prog(`#version 300 es
-  precision highp float; precision highp sampler2D;
-  uniform sampler2D tX, tCol, tPar, tRest; uniform mat4 uVP; uniform float uSize, uHeat; uniform vec3 uAnchor; uniform float uR, uGrab;
-  out vec3 vc; out float vh;
-  const int T = ${T}, N = ${N};
+  // render: 3D Gaussian splatting with covariances deformed by F (Sigma' = F Sigma F^T), back-to-front
+  const pGS = prog(`#version 300 es
+  precision highp float; precision highp int; precision highp sampler2D;
+  uniform sampler2D tX, tF0, tF1, tF2, tCovA, tCovB, tCol, tPar, tRest;
+  uniform mat4 uVP; uniform vec3 uEye, uXA, uYA, uZA; uniform vec2 uView; uniform float uFocal, uHeat, uR, uGrab; uniform vec3 uAnchor;
+  in uint aIdx;
+  out vec3 vCol; out vec2 vPos; out float vOp;
+  const int T = ${T};
   vec3 ramp(float t){ vec3 a=vec3(.20,.36,.62), b=vec3(.10,.55,.58), c=vec3(.93,.80,.50), d=vec3(.90,.36,.25);
     t=clamp(t,0.,1.)*3.; return t<1.?mix(a,b,t):t<2.?mix(b,c,t-1.):mix(c,d,t-2.); }
   void main(){
-    if (gl_VertexID >= N) { gl_Position = vec4(2.,2.,2.,1.); return; }
-    ivec2 p = ivec2(gl_VertexID % T, gl_VertexID / T);
+    int id = int(aIdx); ivec2 p = ivec2(id % T, id / T);
     vec3 x = texelFetch(tX,p,0).xyz;
+    mat3 F = transpose(mat3(texelFetch(tF0,p,0).xyz, texelFetch(tF1,p,0).xyz, texelFetch(tF2,p,0).xyz));
+    vec4 ca = texelFetch(tCovA,p,0), cb = texelFetch(tCovB,p,0);
+    mat3 S0 = mat3(ca.x, ca.y, ca.z,  ca.y, ca.w, cb.x,  ca.z, cb.x, cb.y);
+    mat3 S = F * S0 * transpose(F);
+    vec3 d = x - uEye; vec3 t = vec3(dot(uXA,d), dot(uYA,d), dot(uZA,d));
+    float tz = -t.z;
+    vec4 clip = uVP * vec4(x,1.);
+    if (tz < .05 || clip.w <= 0.) { gl_Position = vec4(0.,0.,2.,1.); return; }
+    mat3 Wm = transpose(mat3(uXA, uYA, uZA));                 // world -> view rotation
+    mat3 J = mat3(uFocal/tz, 0., 0.,   0., uFocal/tz, 0.,   uFocal*t.x/(tz*tz), uFocal*t.y/(tz*tz), 0.);
+    mat3 T2 = J * Wm;
+    mat3 c2 = T2 * S * transpose(T2);
+    float a = c2[0][0] + .3, b = c2[0][1], c = c2[1][1] + .3;
+    float mid = .5*(a+c), rad = length(vec2(.5*(a-c), b));
+    float l1 = mid + rad, l2 = max(mid - rad, .1);
+    vec2 v1 = normalize(abs(b) > 1e-8 ? vec2(b, l1 - a) : (a >= c ? vec2(1.,0.) : vec2(0.,1.)));
+    vec2 major = min(sqrt(2.*l1), 1024.) * v1, minor = min(sqrt(2.*l2), 1024.) * vec2(v1.y, -v1.x);
+    vec2 corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1) * 4. - 2.;
+    vec2 ndc = clip.xy / clip.w + (corner.x * major + corner.y * minor) / uView * 2.;
+    gl_Position = vec4(ndc, clip.z / clip.w, 1.);
+    vPos = corner;
     vec3 col = texelFetch(tCol,p,0).rgb;
     float e = (log(texelFetch(tPar,p,0).w) - log(2.8e4)) / (log(9.1e4) - log(2.8e4));
-    vc = mix(col, ramp(e), uHeat);
     vec3 r = texelFetch(tRest,p,0).xyz - uAnchor;
-    vh = (uGrab > .5 && dot(r*vec3(1.,1.,.5), r*vec3(1.,1.,.5)) < uR*uR) ? 1. : 0.;
-    vec4 q = uVP * vec4(x, 1.);
-    gl_Position = q; gl_PointSize = uSize / q.w;
+    float h = (uGrab > .5 && dot(r*vec3(1.,1.,.5), r*vec3(1.,1.,.5)) < uR*uR) ? 1. : 0.;
+    vCol = mix(mix(col, ramp(e), uHeat), vec3(.6,.8,1.), h*.18);
+    vOp = cb.z;
   }`, `#version 300 es
-  precision highp float; in vec3 vc; in float vh; uniform float uPass; out vec4 o;
-  void main(){ vec2 q = gl_PointCoord - .5; float r2 = dot(q,q); if (r2 > .25) discard;
-    if (uPass < .5) { gl_FragDepth = gl_FragCoord.z + .0006; o = vec4(0.); return; }   // depth pre-pass, pushed back slightly
-    float w = exp(-r2 * 10.);
-    vec3 c = mix(vc, vec3(.55,.75,1.), vh*.25);
-    o = vec4(c * w, w); }`);
-
-  // surface splatting: accumulate weighted colours of the front-most splats, then normalise
-  const tAcc = gl.createTexture(), tDep = gl.createTexture(), fbAcc = gl.createFramebuffer();
-  let accW = 0, accH = 0;
-  function ensureAcc() {
-    if (accW === cv.width && accH === cv.height) return; accW = cv.width; accH = cv.height;
-    gl.bindTexture(gl.TEXTURE_2D, tAcc); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, accW, accH, 0, gl.RGBA, gl.HALF_FLOAT, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.bindTexture(gl.TEXTURE_2D, tDep); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, accW, accH, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbAcc);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tAcc, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tDep, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+  precision highp float; in vec3 vCol; in vec2 vPos; in float vOp; out vec4 o;
+  void main(){ float A = -dot(vPos, vPos); if (A < -4.) discard;
+    float al = min(.99, exp(A) * vOp); o = vec4(vCol * al, al); }`);
+  const idxBuf = gl.createBuffer(), order = new Uint32Array(N);
+  for (let i = 0; i < N; i++) order[i] = i;
+  const vaoGS = gl.createVertexArray(); gl.bindVertexArray(vaoGS);
+  gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf); gl.bufferData(gl.ARRAY_BUFFER, order, gl.DYNAMIC_DRAW);
+  const loc = gl.getAttribLocation(pGS.p, 'aIdx'); gl.enableVertexAttribArray(loc);
+  gl.vertexAttribIPointer(loc, 1, gl.UNSIGNED_INT, 0, 0); gl.vertexAttribDivisor(loc, 1);
+  gl.bindVertexArray(null);
+  // depth sort (16-bit counting sort) on positions read back from the GPU
+  const keys = new Uint16Array(N), counts = new Uint32Array(65536);
+  function sortSplats(X, eye, fwd) {
+    let lo = 1e9, hi = -1e9; const dep = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const d = (X[i * 4] - eye[0]) * fwd[0] + (X[i * 4 + 1] - eye[1]) * fwd[1] + (X[i * 4 + 2] - eye[2]) * fwd[2]; dep[i] = d; if (d < lo) lo = d; if (d > hi) hi = d; }
+    const sc = 65535 / Math.max(1e-6, hi - lo); counts.fill(0);
+    for (let i = 0; i < N; i++) { const k = 65535 - ((dep[i] - lo) * sc | 0); keys[i] = k; counts[k]++; }   // far first
+    for (let i = 1; i < 65536; i++) counts[i] += counts[i - 1];
+    for (let i = N - 1; i >= 0; i--) order[--counts[keys[i]]] = i;
+    gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, order);
   }
-  const pNorm = prog(QUAD_VS, `#version 300 es
-  precision highp float; uniform sampler2D tAcc; out vec4 o;
-  void main(){ vec4 a = texelFetch(tAcc, ivec2(gl_FragCoord.xy), 0);
-    if (a.a < 1e-3) discard;
-    vec3 c = a.rgb / a.a;
-    o = vec4(c, smoothstep(.02, .25, a.a)); }`);
 
   // ---------- simulation step ----------
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -247,7 +272,7 @@
   }
 
   // ---------- camera (sim coords: x right, y down, z into the scene) ----------
-  const cam = { yaw: 0, pitch: 0, dist: 1.35, target: [1, 1, .9] };
+  const cam = { yaw: 0, pitch: 0, dist: 1.15, target: [1, 1, .9] };
   function viewProj() {
     const W = cv.width, H = cv.height, f = 1 / Math.tan(0.5 * 0.70), a = W / H, n = .05, fa = 10;
     const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
@@ -307,7 +332,7 @@
   const up = () => { mode = null; drag.on = false; drag.v = [0, 0, 0]; cv.style.cursor = ''; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1.2, Math.min(4, cam.dist * Math.exp(e.deltaY * .001))); }, { passive: false });
-  let heat = 0, heatTarget = 0;
+  let heat = 0, heatTarget = 0, frameNo = 0;
   document.getElementById('sim-reset').onclick = () => { A = mkState(); B = mkState(); drag.on = false; };
   const hb = document.getElementById('sim-heat');
   hb.onclick = () => { heatTarget = 1 - heatTarget; hb.setAttribute('aria-pressed', heatTarget ? 'true' : 'false'); };
@@ -329,28 +354,22 @@
     }
     for (let i = 0; i < SUBSTEPS; i++) substep();
     heat += (heatTarget - heat) * .12;
-    ensureAcc();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbAcc); gl.viewport(0, 0, cv.width, cv.height);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(pDraw.p); bindTex(pDraw, [['tX', A.X], ['tCol', tCol], ['tPar', tPar], ['tRest', tRest]]);
-    const { M } = viewProj();
-    gl.uniformMatrix4fv(pDraw.u.uVP, false, M); gl.uniform1f(pDraw.u.uSize, 16.0 * cv.height / 600); gl.uniform1f(pDraw.u.uHeat, heat);
-    gl.uniform3fv(pDraw.u.uAnchor, drag.anchor); gl.uniform1f(pDraw.u.uR, drag.r); gl.uniform1f(pDraw.u.uGrab, drag.on ? 1 : 0);
-    // pass 1: depth of the front-most splats
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.colorMask(false, false, false, false);
-    gl.uniform1f(pDraw.u.uPass, 0); gl.drawArrays(gl.POINTS, 0, N);
-    // pass 2: blend all splats lying on that front surface
-    gl.colorMask(true, true, true, true); gl.depthMask(false); gl.depthFunc(gl.LEQUAL);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    gl.uniform1f(pDraw.u.uPass, 1); gl.drawArrays(gl.POINTS, 0, N);
-    gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST);
-    // pass 3: normalise to the canvas
+    const vp = viewProj();
+    if (frameNo++ % 3 === 0) { const fwd = vp.zA.map(v => -v); sortSplats(readX(), vp.eye, fwd); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(pNorm.p); bindTex(pNorm, [['tAcc', tAcc]]); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(pGS.p);
+    bindTex(pGS, [['tX', A.X], ['tF0', A.F0], ['tF1', A.F1], ['tF2', A.F2], ['tCovA', tCovA], ['tCovB', tCovB], ['tCol', tCol], ['tPar', tPar], ['tRest', tRest]]);
+    gl.uniformMatrix4fv(pGS.u.uVP, false, vp.M); gl.uniform3fv(pGS.u.uEye, vp.eye);
+    gl.uniform3fv(pGS.u.uXA, vp.xA); gl.uniform3fv(pGS.u.uYA, vp.yA); gl.uniform3fv(pGS.u.uZA, vp.zA);
+    gl.uniform2f(pGS.u.uView, cv.width, cv.height); gl.uniform1f(pGS.u.uFocal, cv.height / 2 / Math.tan(.35));
+    gl.uniform1f(pGS.u.uHeat, heat); gl.uniform3fv(pGS.u.uAnchor, drag.anchor); gl.uniform1f(pGS.u.uR, drag.r); gl.uniform1f(pGS.u.uGrab, drag.on ? 1 : 0);
+    gl.bindVertexArray(vaoGS); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N); gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
   }
   msg.hidden = true;
-  requestAnimationFrame(frame);
+  // test hook: window.__vdsim.bench(k) runs k substeps without drawing
+  window.__vdsim = { substep, drag, readX, N, X0, pick, project, viewProj, bench: k => { for (let i = 0; i < k; i++) substep(); gl.finish(); } };
+  if (!new URLSearchParams(location.search).has('bench')) requestAnimationFrame(frame);
 })().catch(e => { const m = document.getElementById('sim-msg'); m.textContent = 'The interactive demo could not start: ' + e.message; m.hidden = false; console.error(e); });

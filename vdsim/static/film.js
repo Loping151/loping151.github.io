@@ -21,6 +21,7 @@ const mkVideo = src => { const v = document.createElement('video'); v.src = src;
 const vIn = mkVideo(S + 'in.mp4'), vMask = mkVideo(S + 'mask.mp4'), vMae = mkVideo(S + 'mae.mp4');
 const vSim = mkVideo('static/demo/1-1.mp4');
 const vNew = [mkVideo('static/demo/1-2.mp4'), mkVideo('static/demo/1-3.mp4'), mkVideo('static/demo/1-4.mp4')];
+[vSim, ...vNew].forEach(v => { v.preload = 'none'; });   // fetched in the background later, see onChapter
 const vtex = v => { const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const tIn = vtex(vIn), tMask = vtex(vMask), tMae = vtex(vMae);
 const tStill = new THREE.TextureLoader().load(S + 'tex.jpg'); tStill.colorSpace = THREE.SRGBColorSpace;
@@ -34,6 +35,7 @@ for (let j = 0; j < DH; j++) for (let i = 0; i < DW; i++) {
   const s = j * DW + i, d = ((DH - 1 - j) * DW + i) * 4;
   half[d] = THREE.DataUtils.toHalfFloat(depthJ.depth[s]);
   half[d + 1] = THREE.DataUtils.toHalfFloat(depthJ.grad[s]);
+  half[d + 2] = THREE.DataUtils.toHalfFloat(depthJ.E ? depthJ.E[s] : .5);   // estimated Young's modulus (relative)
   half[d + 3] = THREE.DataUtils.toHalfFloat(1);
 }
 const tDepth = new THREE.DataTexture(half, DW, DH, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -60,13 +62,15 @@ trajPts.forEach(p => p.add(trajOffset));
 const GLSL_COMMON = /* glsl */`
 uniform sampler2D uDepth; uniform float uRelief; uniform float uTime;
 uniform vec2 uGrab; uniform vec3 uPull; uniform float uSigma;
-float heatField(vec2 uv){
-  float a = sin(uv.x*5.1+1.3)*cos(uv.y*3.7-.6);
-  float b = sin(uv.x*11.0-uv.y*7.0+.8)*.35;
-  return clamp(.5+.42*a+.18*b,0.,1.);
+float heatField(vec2 uv){ return texture2D(uDepth, uv).b; }
+vec3 heatTint(vec3 base, float e){   // softer (blue) / stiffer (red) than the initial value, over a desaturated tissue
+  float g = dot(base, vec3(.3,.55,.15));
+  vec3 n = mix(vec3(g), base, .35) * .9;
+  vec3 hue = e < .5 ? vec3(.22,.48,.95) : vec3(.97,.36,.22);
+  return mix(n, hue, clamp(abs(e - .5) * 2.4, 0., 1.) * .9);
 }
 vec3 ramp(float t){
-  vec3 c0=vec3(.20,.36,.62), c1=vec3(.10,.52,.55), c2=vec3(.93,.80,.50), c3=vec3(.93,.38,.27);
+  vec3 c0=vec3(.13,.23,.45), c1=vec3(.16,.55,.62), c2=vec3(.96,.86,.62), c3=vec3(.89,.33,.24);
   t=clamp(t,0.,1.)*3.;
   return t<1.?mix(c0,c1,t):t<2.?mix(c1,c2,t-1.):mix(c2,c3,t-2.);
 }
@@ -115,7 +119,7 @@ const surfMat = new THREE.ShaderMaterial({
       float edge = (1.-smoothstep(0.,.006,abs(vUv.x-uWipe)))*step(.001,uWipe)*step(uWipe,.999);
       c += vec3(1.,.75,.55)*edge*1.2;
       c = mix(c, depthRamp(vD), uDepthViz);
-      c = mix(c, ramp(heatField(vUv)), uHeat);
+      c = mix(c, heatTint(c, heatField(vUv)), uHeat);
       vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos)));
       vec3 L = normalize(vec3(-.35,.45,.85));
       float l = .55 + .45*max(dot(n, L),0.);
@@ -181,7 +185,7 @@ const partMat = new THREE.ShaderMaterial({
       if (r2 > .25 || vA * uOpacity < .02) discard;
       float g = exp(-r2*12.);
       vec3 c = texture2D(uStill, vUv).rgb * (1. - vL*.045);
-      c = mix(c, ramp(heatField(vUv)), uHeat);
+      c = mix(c, heatTint(c, heatField(vUv)), uHeat);
       gl_FragColor = vec4(c, g * vA * uOpacity);
       #include <colorspace_fragment>
     }`,
@@ -233,7 +237,7 @@ const gTex = (() => {
   g.moveTo(96, 72); g.lineTo(160, 72); g.moveTo(96, 112); g.lineTo(160, 112); g.moveTo(160, 72); g.lineTo(160, 112); g.moveTo(160, 92); g.lineTo(216, 92); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-const glyphs = [[.28, .3], [.7, .62], [.35, .72], [.78, .28]].map(([u, v]) => {
+const glyphs = [[.28, .3], [.7, .62], [.35, .72], [.6, .82]].map(([u, v]) => {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: gTex, transparent: true, depthTest: false, opacity: 0 }));
   s.scale.set(.42, .21, 1); s.position.copy(toScene(u, v, depthAt(u, v))).add(new THREE.Vector3(0, 0, .12));
   s.renderOrder = 7; scene.add(s); return s;
@@ -269,7 +273,24 @@ const CAM = {
   panels: { r: 4.6, az: 0, el: 0, tx: 0, ty: 0, tz: 0 },
   far: { r: 5.4, az: 0, el: 0, tx: 0, ty: 0, tz: 0 },
 };
-const setRig = (a, b, t) => { for (const k in a) rig[k] = lerp(a[k], b[k], ease(t)); };
+const setRig = () => {};   // camera follows the global path below
+const K = (t, r, az, el, tx = 0, ty = 0, tz = -.4) => ({ t, c: { r, az, el, tx, ty, tz } });
+const PATH = [
+  K(0, 5.6, .30, .10, 0, 0, -.6), K(3.6, 4.15, .06, .02, 0, 0, -.3), K(7, 3.45, 0, 0, 0, 0, -.3), K(11, 3.7, -.04, .01, 0, 0, -.3),
+  K(14, 3.75, -.12, .06), K(17.5, 3.75, -.58, .28, 0, -.05), K(21.5, 3.35, -.28, .20, .05, -.05), K(25.5, 3.4, -.72, .18, .05, -.05, -.45),
+  K(29.5, 3.55, -1.02, .16, .05, -.05, -.5), K(33.5, 4.05, .05, .26, -.2, 0, -.4), K(38, 4.25, .36, .24, -.25, 0, -.4),
+  K(41.5, 3.0, .52, .22, .1, .1, -.2), K(46.5, 3.15, -.22, .2, .1, .08, -.2), K(49.5, 4.6, 0, 0, 0, 0, 0), K(55, 4.75, 0, 0, 0, 0, 0), K(59.5, 5.6, .30, .10, 0, 0, -.6),
+];
+function cameraAt(T) {
+  let i = 0; while (i < PATH.length - 2 && PATH[i + 1].t <= T) i++;
+  const p0 = PATH[Math.max(0, i - 1)], p1 = PATH[i], p2 = PATH[i + 1], p3 = PATH[Math.min(PATH.length - 1, i + 2)];
+  const u = Math.min(1, Math.max(0, (T - p1.t) / (p2.t - p1.t)));
+  for (const k in p1.c) {   // Catmull-Rom with tangents scaled to the segment length
+    const d1 = p2.t - p1.t, m1 = (p2.c[k] - p0.c[k]) / Math.max(1e-6, p2.t - p0.t) * d1, m2 = (p3.c[k] - p1.c[k]) / Math.max(1e-6, p3.t - p1.t) * d1;
+    const u2 = u * u, u3 = u2 * u;
+    rig[k] = (2 * u3 - 3 * u2 + 1) * p1.c[k] + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2.c[k] + (u3 - u2) * m2;
+  }
+}
 function placeCamera() {
   camera.position.set(rig.tx + rig.r * Math.sin(rig.az) * Math.cos(rig.el), rig.ty + rig.r * Math.sin(rig.el), rig.tz + rig.r * Math.cos(rig.az) * Math.cos(rig.el));
   camera.lookAt(rig.tx, rig.ty, rig.tz);
@@ -334,7 +355,6 @@ const scenes = [
     const tt = Math.max(0, t - 6.6), wob = t > 6.6 ? 1 + .12 * Math.exp(-tt * 2.2) * Math.sin(tt * 11) : 1;
     const P = pullAt(s).multiplyScalar(wob); surfU.uPull.value.copy(P); lastPull.copy(P);
     probe.position.copy(grab0).add(P);
-    if (t < 3.2) setRig(CAM.top, CAM.grab, t / 3.2); else setRig(CAM.grab, CAM.grab2, (t - 3.2) / (d - 3.2));
     st.caption = ['07', 'Simulation', 'The tracked instrument trajectory drives the tissue, which answers with its own material.']; },
   (t, d) => { const o = e01(t, 0, 1.2);
     surfU.uStillMix.value = 1; surfU.uWipe.value = 1.0001; surfU.uRelief.value = 1; surfU.uLight.value = .35;
@@ -382,36 +402,43 @@ function overlay(i, t) {
   if (st.caption) {
     const [, h, s] = st.caption, a = Math.max(0, Math.min(1, t * 2.2, (CH[i][1] - t) * 3));
     o.save(); o.globalAlpha = a;
-    const x = 72, y = H - 104;
-    o.shadowColor = 'rgba(0,0,0,.6)'; o.shadowBlur = 18;
+    const x = 84, y = H - 112;
+    const sc = o.createLinearGradient(0, H - 300, 0, H); sc.addColorStop(0, 'rgba(6,7,9,0)'); sc.addColorStop(1, 'rgba(6,7,9,.78)');
+    o.fillStyle = sc; o.fillRect(0, H - 300, W, 300);                 // scrim so light text never sits on bright tissue
+    o.translate(0, 10 * (1 - a));
+    o.shadowColor = 'rgba(0,0,0,.55)'; o.shadowBlur = 14;
     o.font = `600 44px ${FONT}`; o.fillStyle = INK; o.fillText(h, x, y);
     o.font = `400 28px ${FONT}`; o.fillStyle = SOFT; o.fillText(s, x, y + 44);
     o.restore();
   }
   if (st.losses > 0) {
     o.save(); o.globalAlpha = st.losses;
+    o.fillStyle = 'rgba(14,16,20,.55)'; o.beginPath(); o.roundRect(W - 360, 54, 320, 120, 16); o.fill();
     sub('ℒ', 'traj', W - 330, 110, 44, INK); sub('ℒ', 'geo', W - 170, 110, 44, INK);
     o.font = `400 24px ${FONT}`; o.fillStyle = SOFT; o.fillText('trajectory and geometry terms', W - 330, 150);
     o.restore();
   }
   if (st.counter != null) {
-    o.save(); o.font = `400 26px ${FONT}`; o.fillStyle = SOFT; o.fillText('particles', W - 300, 92);
+    o.save(); o.fillStyle = 'rgba(14,16,20,.55)'; o.beginPath(); o.roundRect(W - 330, 50, 290, 125, 16); o.fill(); o.font = `400 26px ${FONT}`; o.fillStyle = SOFT; o.fillText('particles', W - 300, 92);
     o.font = `500 56px ${FONT}`; o.fillStyle = INK; o.fillText(st.counter.toLocaleString('en-US'), W - 300, 150); o.restore();
   }
   if (st.params > 0) {
     const x0 = W - 420, y0 = 86; o.save(); o.globalAlpha = st.panelA ?? Math.min(1, st.params * 3);
-    o.fillStyle = 'rgba(12,14,17,.72)'; o.beginPath(); o.roundRect(x0 - 26, y0 - 40, 400, 420, 14); o.fill();
+    o.fillStyle = 'rgba(14,16,20,.62)'; o.strokeStyle = 'rgba(255,255,255,.12)'; o.lineWidth = 1; o.beginPath(); o.roundRect(x0 - 30, y0 - 46, 410, 490, 18); o.fill(); o.stroke();
     o.font = `600 26px ${FONT}`; o.fillStyle = INK; o.fillText('Per-particle parameters', x0, y0);
     const rows = [['E', '', 'Young’s modulus'], ['ν', '', 'Poisson’s ratio'], ['η', 'v', 'viscosity'], ['γ', 'v', 'relaxation']];
-    const stops = ['#335c9e', '#1a8589', '#edcc80', '#ed6145'];
-    rows.forEach(([s, sb, name], k) => {
-      const y = y0 + 52 + k * 58; sub(s, sb, x0, y + 10, 30, INK);
-      o.font = `400 22px ${FONT}`; o.fillStyle = SOFT; o.fillText(name, x0 + 64, y - 8);
-      const gr = o.createLinearGradient(x0 + 64, 0, x0 + 344, 0); stops.forEach((c, q) => gr.addColorStop(q / 3, c));
-      o.fillStyle = '#ffffff14'; o.fillRect(x0 + 64, y + 4, 280, 8);
-      o.fillStyle = gr; o.fillRect(x0 + 64, y + 4, 280 * ease(st.params * 1.3 - k * .1), 8);
+    rows.forEach(([sy, sb, name], k) => {
+      const y = y0 + 50 + k * 46, a = ease(st.params * 1.6 - k * .15);
+      o.globalAlpha = Math.min(o.globalAlpha, 1) * (.25 + .75 * a);
+      sub(sy, sb, x0, y, 28, INK); o.font = `400 23px ${FONT}`; o.fillStyle = SOFT; o.fillText(name, x0 + 64, y);
+      o.globalAlpha = st.panelA ?? Math.min(1, st.params * 3);
     });
-    const ly = y0 + 290; o.font = `400 22px ${FONT}`; o.fillStyle = SOFT; o.fillText('video loss', x0, ly);
+    { const y = y0 + 238, gr = o.createLinearGradient(x0, 0, x0 + 340, 0);
+      gr.addColorStop(0, '#386fe0'); gr.addColorStop(.5, '#8d8a86'); gr.addColorStop(1, '#f25c38');
+      o.fillStyle = gr; o.beginPath(); o.roundRect(x0, y, 340, 10, 5); o.fill();
+      o.font = `400 20px ${FONT}`; o.fillStyle = SOFT; o.fillText('softer', x0, y + 36);
+      o.textAlign = 'right'; o.fillText('stiffer', x0 + 340, y + 36); o.textAlign = 'center'; o.fillText('E, shown on the tissue', x0 + 170, y + 36); o.textAlign = 'left'; }
+    const ly = y0 + 334; o.font = `400 22px ${FONT}`; o.fillStyle = SOFT; o.fillText('video loss', x0, ly);
     o.strokeStyle = '#ffffff22'; o.lineWidth = 1; o.beginPath(); o.moveTo(x0, ly + 78); o.lineTo(x0 + 344, ly + 78); o.stroke();
     o.strokeStyle = ACC; o.lineWidth = 2.5; o.beginPath();
     for (let s = 0; s <= st.loss; s += .005) { const X = x0 + s * 344, Y = ly + 18 + 56 * (1 - Math.exp(-4.2 * s)) + 4 * Math.sin(s * 47) * (1 - s); s === 0 ? o.moveTo(X, Y) : o.lineTo(X, Y); }
@@ -427,6 +454,7 @@ let clock = 0, last = performance.now(), playing = true, cur = -1, prevClock = 0
 function onChapter(i) {
   if (i === 0) [vIn, vMask, vMae].forEach(v => { v.currentTime = 0; v.playbackRate = .3; v.play().catch(() => {}); });
   if (i === 3) [vIn, vMask, vMae].forEach(v => v.pause());
+  if (i === 4) [vSim, ...vNew].forEach(v => { if (v.preload !== 'auto') { v.preload = 'auto'; v.load(); } });
   if (i === 8) [vSim, ...vNew].forEach(v => { v.currentTime = 0; v.play().catch(() => {}); });
 }
 function tick(now) {
@@ -438,11 +466,12 @@ function tick(now) {
   if (i !== cur) { cur = i; onChapter(i); }
   const t = clock - T0[i];
   reset(); surfU.uTime.value = partU.uTime.value = now / 1000;
-  scenes[i](t, CH[i][1]); placeCamera();
+  scenes[i](t, CH[i][1]); cameraAt(clock); placeCamera();
   surf.visible = surfU.uOpacity.value > .005; surfMat.depthWrite = surfU.uOpacity.value > .99;
   boxL.visible = boxMat.opacity > .005; gridL.visible = gridMat.opacity > .005; tube.visible = tubeMat.uniforms.uOpacity.value > .005;
   probe.visible = probe.material.opacity > .005; glyphs.forEach(g => g.visible = g.material.opacity > .005); parts.visible = partU.uOpacity.value > .005;
   renderer.render(scene, camera);
+  if (!out._live) { out._live = true; out.closest('.stage').classList.add('live'); }
   octx.drawImage(renderer.domElement, 0, 0, W, H);
   overlay(i, t);
   const e = Math.min(t, CH[i][1] - t);
@@ -452,6 +481,7 @@ function tick(now) {
     prevClock = clock;
 }
 const play = document.getElementById('fplay');
+out.addEventListener('click', () => play.click()); out.style.cursor = 'pointer';
 play.onclick = () => { playing = !playing; play.textContent = playing ? 'Pause' : 'Play'; allV.forEach(v => playing ? v.play().catch(() => {}) : v.pause()); };
 new IntersectionObserver(es => es.forEach(e => { visible = e.isIntersecting; })).observe(out);
 const qs = new URLSearchParams(location.search);

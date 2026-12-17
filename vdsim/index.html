@@ -8,6 +8,9 @@
 <meta name="description" content="VDSim builds physics-based tissue deformation simulations directly from monocular surgical videos. IEEE TMI 2026.">
 <meta property="og:title" content="VDSim (IEEE TMI 2026)">
 <meta property="og:image" content="static/img/shen1.webp">
+<script>
+  (function () { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); })();
+</script>
 <link rel="preload" href="../intro/fonts/SourceSerif4-Roman.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="static/style.css">
 </head>
@@ -23,19 +26,23 @@
     <a href="https://shenwei1231.github.io/">Wei Shen</a>
   </p>
   <p class="affil">Shanghai Jiao Tong University · Zhongshan Hospital, Fudan University</p>
-  <p class="venue"><i>IEEE Transactions on Medical Imaging</i>, 2026. Work done in summer 2024.</p>
-  <p class="links">
-    <a href="https://doi.org/10.1109/TMI.2026.3760776">Paper</a>
-    <span class="off">Code (coming soon)</span>
-    <a href="#try">Interactive demo</a>
-    <a href="#videos">Videos</a>
-    <a href="#bib">BibTeX</a>
-  </p>
+  <p class="venue"><i>IEEE Transactions on Medical Imaging</i>, 2026 · work done in summer 2024</p>
+  <nav class="buttons">
+    <a class="btn" href="https://doi.org/10.1109/TMI.2026.3760776">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 2v6h6M9 13h8M9 17h8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Paper</a>
+    <span class="btn off" title="Coming soon">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0C17.4 4.6 18.4 5 18.4 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>Code (soon)</span>
+    <a class="btn" href="#try">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l11 9-5 1 3 6-2.5 1.2-3-6L8 17z" fill="currentColor"/></svg>Interactive</a>
+    <a class="btn" href="#videos">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h13v14H3zM16 10l5-3v10l-5-3z" fill="currentColor"/></svg>Videos</a>
+  </nav>
 </header>
 
 <div class="stage-wrap">
   <div class="stage">
     <canvas id="film" width="1600" height="900" aria-label="Animated overview of VDSim on the pulling clip"></canvas>
+    <img class="film-poster" src="static/film/tex.jpg" alt="" aria-hidden="true">
     <div class="film-ui">
       <button id="fplay" aria-label="Pause">Pause</button>
       <div id="fchapters"></div>
@@ -51,27 +58,37 @@
   <p>We propose VDSim, an automated system that constructs physics-based tissue deformation simulations directly from monocular surgical videos. First, we construct a geometrically consistent simulation environment by maintaining a canonical 3D scene represented by 3D Gaussians coupled with a deformation field, through multi-stage optimization with trajectory and geometric regularization. Second, we implement a specialized visco-elastic model and jointly optimize Young's modulus, Poisson's ratio, the viscosity coefficient, and the relaxation parameter for each particle by minimizing the discrepancy between observed videos and differentiable MPM simulation results. Extensive evaluations in various surgical scenarios demonstrate that VDSim successfully generates patient-specific, realistic simulations from clinical videos.</p>
 </section>
 
-<section id="try">
-  <h2>Try it</h2>
-  <p>The <i>pulling</i> tissue with the parameters estimated from the video, simulated with MPM in your browser. Drag the front surface of the tissue; its borders are fixed as in the experiment. Drag the background to turn the view, scroll to zoom.</p>
-  <div class="sim-box">
-    <canvas id="sim" aria-label="Interactive tissue simulation"></canvas>
-    <p id="sim-msg">Loading…</p>
+<section id="method">
+  <h2>Method</h2>
+  <div class="row">
+    <figure class="narrow"><img src="static/img/shen1.webp" alt="VDSim system overview" width="1142" height="1140" loading="lazy" decoding="async"></figure>
+    <div>
+      <h3>Overview</h3>
+      <p>From a single monocular video and one bounding-box prompt on the first frame, VDSim builds a simulation environment of the scene and estimates the physical parameters of the tissue. The result can then be driven by new instrument motions that were never observed.</p>
+    </div>
   </div>
-  <p class="sim-bar"><button id="sim-reset">Reset</button> <button id="sim-heat" aria-pressed="false">Show Young's modulus</button></p>
+  <h3>Simulation environment</h3>
+  <p>A canonical scene of 3D Gaussians with a deformation field is reconstructed in several stages. A trajectory term keeps the motion of every Gaussian smooth and a geometry term keeps the Gaussians close to the observed surface, so that the canonical scene stays consistent over time instead of only looking right from the camera. Depth-guided surface thickening then turns the thin reconstructed surface into a volume that MPM can simulate.</p>
+  <figure><img src="static/img/shen5.webp" alt="Ablation of the trajectory and geometric regularization" width="1600" height="376" loading="lazy" decoding="async">
+    <figcaption>(a) input; (b) multi-stage optimization; (c) without the trajectory term; (d) without the geometry term; (e) without both.</figcaption></figure>
+  <h3>Video-guided parameter estimation</h3>
+  <p>The tissue is modelled as a visco-elastic material. Young's modulus, Poisson's ratio, the viscosity coefficient and the relaxation parameter are estimated for every particle: the tracked instrument trajectory drives a differentiable MPM simulation, the result is rendered, and the parameters are updated to reduce the difference to the video frames.</p>
+  <figure><img src="static/img/shen2.webp" alt="Video-guided physical parameter estimation" width="1600" height="592" loading="lazy" decoding="async"></figure>
 </section>
 
-<section>
-  <h2>Method</h2>
-  <div class="figs">
-    <figure><img src="static/img/shen1.webp" alt="VDSim system overview" width="1142" height="1140" loading="lazy"></figure>
-    <figure><img src="static/img/shen2.webp" alt="Parameter estimation" width="1600" height="592" loading="lazy"></figure>
+<section id="try">
+  <h2>Try it</h2>
+  <p>The <i>pulling</i> tissue with the parameters estimated from its video, simulated with MPM in your browser and rendered as 3D Gaussians. Drag the front surface; the borders are fixed as in the experiment. Drag the background to turn the view and scroll to zoom. So that the tissue answers at the speed of a mouse, all stiffnesses are scaled by the same factor; how they vary over the tissue is the estimated one.</p>
+  <div class="sim-box">
+    <canvas id="sim" aria-label="Interactive tissue simulation"></canvas>
+    <p id="sim-msg">The demo starts when you scroll here.</p>
   </div>
+  <p class="sim-bar"><button class="btn small" id="sim-reset">Reset</button><button class="btn small" id="sim-heat" aria-pressed="false">Show Young's modulus</button></p>
 </section>
 
 <section id="videos">
   <h2>Demos</h2>
-  <div class="vrow single sync"><video data-src="demo/guide.mp4" loop></video></div>
+  <div class="vrow single sync"><video data-src="demo/guide.mp4"></video></div>
   <div class="labels l5"><span>Input video</span><span>Simulation along the input trajectory</span><span class="span3">New interactions with the estimated parameters</span></div>
   <div id="demos"></div>
 </section>
@@ -102,11 +119,14 @@
 </section>
 </main>
 
-<footer><a href="https://wangkailing151.com">Kailing Wang</a> · 2026</footer>
+<footer>
+  <p><a href="https://wangkailing151.com">Kailing Wang</a> · 2026</p>
+  <p class="theme-switch" role="group" aria-label="Color theme">
+    <button type="button" data-theme-set="auto">Auto</button><button type="button" data-theme-set="light">Light</button><button type="button" data-theme-set="dark">Dark</button>
+  </p>
+</footer>
 
 <div id="modal"><video controls playsinline></video></div>
-<script src="static/page.js"></script>
-<script type="module" src="static/film.js"></script>
-<script src="static/interactive/sim.js"></script>
+<script src="static/page.js" defer></script>
 </body>
 </html>
