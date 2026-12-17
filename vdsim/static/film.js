@@ -17,11 +17,11 @@ catch (e) {
   throw e;
 }
 // the WebGL canvas sits under the overlay and is drawn at the displayed resolution
-const glc = renderer.domElement; glc.className = 'film-gl'; stage.insertBefore(glc, out);
+const glc = renderer.domElement; glc.className = 'film-gl'; out.parentNode.insertBefore(glc, out);
 renderer.setPixelRatio(1);
 const fitGL = () => {
-  const r = stage.getBoundingClientRect(), d = Math.min(1.5, devicePixelRatio || 1);
-  const w = Math.round(Math.min(1920, Math.max(640, r.width * d)));
+  const d = Math.min(1.5, devicePixelRatio || 1);       // layout width (unaffected by the landscape rotation)
+  const w = Math.round(Math.min(1920, Math.max(640, out.clientWidth * d)));
   renderer.setSize(w, Math.round(w * 9 / 16), false);
 };
 fitGL(); addEventListener('resize', fitGL);
@@ -510,6 +510,7 @@ function sub(base, idx, x, y, size, col) {
   octx.fillStyle = col; octx.font = `italic ${size}px ${FONT}`; octx.fillText(base, x, y);
   const w = octx.measureText(base).width; octx.font = `italic ${Math.round(size * .62)}px ${FONT}`; octx.fillText(idx, x + w + 2, y + size * .25);
 }
+let capLift = 0;
 function overlay(i, t) {
   const o = octx;
   const g = o.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .95);
@@ -531,14 +532,24 @@ function overlay(i, t) {
   }
   if (st.caption) {
     const [, h, s] = st.caption, a = Math.max(0, Math.min(1, t * 2.2, (CH[i][1] - t) * 3));
+    const k = Math.min(2, Math.max(1, 760 / Math.max(1, out.clientWidth)));   // larger type on phones
+    const x = 84 * Math.min(k, 1.25), maxW = W - 2 * x, lh = 38 * k;
     o.save(); o.globalAlpha = a;
-    const x = 84, y = H - 112;
-    const sc = o.createLinearGradient(0, H - 300, 0, H); sc.addColorStop(0, 'rgba(6,7,9,0)'); sc.addColorStop(1, 'rgba(6,7,9,.78)');
-    o.fillStyle = sc; o.fillRect(0, H - 300, W, 300);                 // scrim so light text never sits on bright tissue
+    o.font = `400 ${Math.round(28 * k)}px ${FONT}`;
+    const lines = []; let line = '';
+    for (const w of s.split(' ')) { const tryL = line ? line + ' ' + w : w; if (o.measureText(tryL).width > maxW && line) { lines.push(line); line = w; } else line = tryL; }
+    lines.push(line);
+    const ui = stage.querySelector('.film-ui'), liftTo = stage.classList.contains('ui') ? ui.offsetHeight / Math.max(1, out.clientHeight) * H * .8 : 0;
+    capLift += (liftTo - capLift) * .2;
+    const yLast = H - 64 * Math.min(k, 1.3) - capLift, yHead = yLast - (lines.length - 1) * lh - 48 * k;
+    const top = yHead - 70 * k - 120;
+    const sc = o.createLinearGradient(0, top, 0, H); sc.addColorStop(0, 'rgba(6,7,9,0)'); sc.addColorStop(1, 'rgba(6,7,9,.8)');
+    o.fillStyle = sc; o.fillRect(0, top, W, H - top);                 // scrim so light text never sits on bright tissue
     o.translate(0, 10 * (1 - a));
     o.shadowColor = 'rgba(0,0,0,.55)'; o.shadowBlur = 14;
-    o.font = `600 44px ${FONT}`; o.fillStyle = INK; o.fillText(h, x, y);
-    o.font = `400 28px ${FONT}`; o.fillStyle = SOFT; o.fillText(s, x, y + 44);
+    o.font = `600 ${Math.round(44 * k)}px ${FONT}`; o.fillStyle = INK; o.fillText(h, x, yHead);
+    o.font = `400 ${Math.round(28 * k)}px ${FONT}`; o.fillStyle = SOFT;
+    lines.forEach((l, j) => o.fillText(l, x, yHead + 48 * k + j * lh));
     o.restore();
   }
   if (st.losses > 0) {
@@ -634,13 +645,54 @@ function tick(now) {
   if ((i === CH.length - 1 && CH[i][1] - t < .6) || (i === 0 && t < .6)) { const k = i === 0 ? 1 - t / .6 : 1 - (CH[i][1] - t) / .6; octx.fillStyle = `rgba(0,0,0,${k})`; octx.fillRect(0, 0, W, H); }
   bars.forEach((b, k) => b.style.width = (k < i ? 100 : k > i ? 0 : 100 * t / CH[i][1]) + '%');
 }
-const play = document.getElementById('fplay');
-out.addEventListener('click', () => play.click()); out.style.cursor = 'pointer';
-play.onclick = () => { playing = !playing; play.textContent = playing ? 'Pause' : 'Play'; playingNow().forEach(v => playing ? v.play().catch(() => {}) : v.pause()); };
+const play = document.getElementById('fplay'), full = document.getElementById('ffull');
+// controls: shown on interaction and hidden again after a moment while playing; on touch screens the
+// first tap only shows them, so a caption is never covered by accident
+let uiTimer = 0, lastPointer = 'mouse';
+const showUI = () => { stage.classList.add('ui'); clearTimeout(uiTimer); if (playing) uiTimer = setTimeout(() => stage.classList.remove('ui'), 2500); };
+stage.addEventListener('pointerdown', e => { lastPointer = e.pointerType; });
+stage.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showUI(); });
+stage.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && playing) { clearTimeout(uiTimer); stage.classList.remove('ui'); } });
+stage.querySelector('.film-ui').addEventListener('click', showUI);
+out.addEventListener('click', () => { if (lastPointer !== 'mouse' && !stage.classList.contains('ui')) return showUI(); play.click(); });
+out.style.cursor = 'pointer';
+const setPlaying = p => {
+  playing = p; play.classList.toggle('paused', !p); play.setAttribute('aria-label', p ? 'Pause' : 'Play');
+  playingNow().forEach(v => p ? v.play().catch(() => {}) : v.pause()); showUI();
+};
+play.onclick = e => { e.stopPropagation(); setPlaying(!playing); };
+// full screen: native where available (and landscape on phones), otherwise a fixed overlay, turned by
+// 90 degrees when the phone is held upright
+const nativeFS = () => document.fullscreenElement || document.webkitFullscreenElement;
+const isFull = () => !!nativeFS() || stage.classList.contains('fs');
+function layoutFull() {
+  const on = isFull(); stage.classList.toggle('full', on);
+  stage.classList.toggle('rot', on && innerHeight > innerWidth && Math.min(innerWidth, innerHeight) < 700);
+  document.documentElement.classList.toggle('noscroll', stage.classList.contains('fs'));
+  fitGL();
+}
+async function enterFull() {
+  const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+  let ok = false;
+  if (req) { try { await req.call(stage, { navigationUI: 'hide' }); ok = true; } catch (e) {} }
+  if (!ok) stage.classList.add('fs');
+  if (ok && screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {});
+  layoutFull();
+}
+function exitFull() {
+  if (nativeFS()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  stage.classList.remove('fs');
+  if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) {}
+  layoutFull();
+}
+full.onclick = e => { e.stopPropagation(); isFull() ? exitFull() : enterFull(); showUI(); };
+document.addEventListener('fullscreenchange', layoutFull); document.addEventListener('webkitfullscreenchange', layoutFull);
+addEventListener('resize', () => { if (isFull()) layoutFull(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('fs')) exitFull(); });
 new IntersectionObserver(es => es.forEach(e => {
   visible = e.isIntersecting;
   playingNow().forEach(v => (visible && playing && !v.ended ? v.play().catch(() => {}) : v.pause()));
 })).observe(stage);
 const qs = new URLSearchParams(location.search);
-if (qs.has('t')) { clock = +qs.get('t'); playing = false; loadSimField(); loadSplats(); }   // for previews: ?t=<seconds>
+if (qs.has('t')) { clock = +qs.get('t'); playing = false; play.classList.add('paused'); loadSimField(); loadSplats(); }   // for previews: ?t=<seconds>
 requestAnimationFrame(tick);

@@ -156,7 +156,7 @@
     // 3) grid update + boundary conditions
     const nc = meta.cuboids.length, cubP = new Float32Array(meta.cuboids.flatMap(c => c.point)), cubS = new Float32Array(meta.cuboids.flatMap(c => c.size));
     const pGrid = prog(QUAD_VS, HEAD + `
-    uniform sampler2D tG; uniform vec3 cubP[${nc}], cubS[${nc}];
+    uniform sampler2D tG; uniform vec3 cubP[${nc}], cubS[${nc}]; uniform vec3 uCur, uDragV; uniform float uR, uGrab;
     out vec4 o;
     void main(){
       ivec2 t = ivec2(gl_FragCoord.xy);
@@ -164,6 +164,9 @@
       vec4 g = texelFetch(tG, t, 0);
       vec3 v = g.w > 1e-12 ? g.xyz / g.w : vec3(0.);
       vec3 xn = vec3(c) * DX;
+      // instrument: grid nodes around the grabbed point move with it (soft rim), like a track boundary condition
+      float wg = uGrab * (1. - smoothstep(.45 * uR, uR, length((xn - uCur) * vec3(1., 1., .5))));
+      if (g.w > 1e-12) v = mix(v, uDragV, wg);
       for (int i = 0; i < ${nc}; i++) if (all(lessThan(abs(xn - cubP[i]), cubS[i]))) v = vec3(0.);
       for (int a = 0; a < 3; a++) { if (c[a] < 3 && v[a] < 0.) v[a] = 0.; if (c[a] > NG-4 && v[a] > 0.) v[a] = 0.; }
       o = vec4(v, g.w);
@@ -171,7 +174,7 @@
 
     // 4) G2P: velocity and APIC matrix; grabbed particles follow the cursor (track boundary condition)
     const pG2P = prog(QUAD_VS, HEAD + `
-    uniform sampler2D tX, tGV, tRest; uniform vec3 uAnchor, uDragV; uniform float uR, uGrab;
+    uniform sampler2D tX, tGV;
     layout(location=0) out vec4 oV; layout(location=1) out vec4 oC0; layout(location=2) out vec4 oC1; layout(location=3) out vec4 oC2;
     void main(){
       ivec2 p = ivec2(gl_FragCoord.xy);
@@ -189,9 +192,7 @@
       mat3 C = 4. * INV_DX * INV_DX * Bm;
       float sp = length(nv);                              // safety: no runaway particle
       if (!(sp < 1e3)) { nv = vec3(0.); C = mat3(0.); } else if (sp > 6.) nv *= 6. / sp;
-      vec3 r = texelFetch(tRest,p,0).xyz - uAnchor;      // grabbed region with a soft rim, so the strain spreads out
-      float wg = uGrab * (1. - smoothstep(.45 * uR, uR, length(r * vec3(1., 1., .5))));
-      nv = mix(nv, uDragV, wg);
+      nv *= ${Math.exp(-4 * DT).toFixed(7)};             // light damping by the surrounding fluid and tissue (4 / s)
       mat3 Ct = transpose(C);
       oV = vec4(nv,0.); oC0 = vec4(Ct[0],0.); oC1 = vec4(Ct[1],0.); oC2 = vec4(Ct[2],0.);
     }`);
@@ -336,10 +337,10 @@
       gl.drawArraysInstanced(gl.POINTS, 0, N, 27); gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbGV); gl.useProgram(pGrid.p); bindTex(pGrid, [['tG', tG]]);
       gl.uniform3fv(pGrid.u.cubP, cubP); gl.uniform3fv(pGrid.u.cubS, cubS);
+      gl.uniform3fv(pGrid.u.uCur, drag.cur); gl.uniform3fv(pGrid.u.uDragV, drag.v); gl.uniform1f(pGrid.u.uR, drag.r); gl.uniform1f(pGrid.u.uGrab, drag.on ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbVC(B)); gl.viewport(0, 0, T, TH); gl.useProgram(pG2P.p);
-      bindTex(pG2P, [['tX', A.X], ['tGV', tGV], ['tRest', tRest]]);
-      gl.uniform3fv(pG2P.u.uAnchor, drag.anchor); gl.uniform3fv(pG2P.u.uDragV, drag.v); gl.uniform1f(pG2P.u.uR, drag.r); gl.uniform1f(pG2P.u.uGrab, drag.on ? 1 : 0);
+      bindTex(pG2P, [['tX', A.X], ['tGV', tGV]]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbXF(B)); gl.useProgram(pAdv.p);
       bindTex(pAdv, [['tX', A.X], ['tV', B.V], ['tC0', B.C0], ['tC1', B.C1], ['tC2', B.C2], ['tF0', A.F0], ['tF1', A.F1], ['tF2', A.F2]]);
@@ -450,10 +451,14 @@
         for (let i = 0; i < n; i++) substep();
         if (pollRead()) {
           wantSort = true;
-          if (!drag.on && frameNo > 30) {               // sleep once the tissue has settled
-            let m = 0; for (let i = 0; i < N * 4; i += 4) { const dx = Math.abs(Xc[i] - Xprev[i]) + Math.abs(Xc[i + 1] - Xprev[i + 1]) + Math.abs(Xc[i + 2] - Xprev[i + 2]); if (dx > m) m = dx; }
+          if (!drag.on && frameNo > 30) {               // sleep once the tissue is back at rest (or has not moved for long)
+            let m = 0, off = 0;
+            for (let i = 0; i < N * 4; i += 4) {
+              const dx = Math.abs(Xc[i] - Xprev[i]) + Math.abs(Xc[i + 1] - Xprev[i + 1]) + Math.abs(Xc[i + 2] - Xprev[i + 2]); if (dx > m) m = dx;
+              const dr = Math.abs(Xc[i] - X0[i]) + Math.abs(Xc[i + 1] - X0[i + 1]) + Math.abs(Xc[i + 2] - X0[i + 2]); if (dr > off) off = dr;
+            }
             still = m < 4e-5 ? still + 1 : 0;
-            if (still > 20) sleeping = true;
+            if ((still > 20 && off < .015) || still > 480) sleeping = true;
           }
         }
         kickRead(); dirty = true;

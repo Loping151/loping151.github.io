@@ -12,7 +12,8 @@
   (function () { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); })();
 </script>
 <link rel="preload" href="../intro/fonts/SourceSerif4-Roman.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="icon" href="../intro/images/favicon-64.png">
+<link rel="icon" type="image/png" sizes="64x64" href="../intro/images/favicon-hku-64.png">
+<link rel="apple-touch-icon" href="../intro/images/apple-touch-icon-hku.png">
 <link rel="stylesheet" href="static/style.css">
 </head>
 <body>
@@ -45,12 +46,15 @@
 
 <div class="stage-wrap">
   <div class="stage">
-    <canvas id="film" width="1600" height="900" aria-label="Animated overview of VDSim on the pulling clip"></canvas>
-    <img class="film-poster" src="static/film/tex.jpg" alt="" aria-hidden="true">
-    <p class="film-status" role="status">Loading the animation…</p>
-    <div class="film-ui">
-      <button id="fplay" aria-label="Pause">Pause</button>
-      <div id="fchapters"></div>
+    <div class="frame">
+      <canvas id="film" width="1600" height="900" aria-label="Animated overview of VDSim on the pulling clip"></canvas>
+      <img class="film-poster" src="static/film/tex.jpg" alt="" aria-hidden="true">
+      <p class="film-status" role="status">Loading the animation…</p>
+      <div class="film-ui">
+        <button class="fbtn" id="fplay" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="i-play" d="M8 5.5v13l11-6.5z"/></svg></button>
+        <div id="fchapters"></div>
+        <button class="fbtn" id="ffull" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-full" d="M4 9V4h5v2H6v3zM15 4h5v5h-2V6h-3zM18 15h2v5h-5v-2h3zM4 15h2v3h3v2H4z"/><path class="i-exit" d="M7 4h2v5H4V7h3zM15 4h2v3h3v2h-5zM15 15h5v2h-3v3h-2zM4 15h5v5H7v-3H4z"/></svg></button>
+      </div>
     </div>
   </div>
   <p class="cap">An overview of the method, drawn live in the browser from the <i>pulling</i> clip of EndoNeRF.</p>
@@ -83,7 +87,7 @@
 
 <section id="try">
   <h2>Try it</h2>
-  <p>The <i>pulling</i> tissue with the parameters estimated from its video, simulated with MPM in your browser and rendered as 3D Gaussians. Drag the front surface; the borders are fixed as in the experiment. Drag the background to turn the view and scroll to zoom. So that the tissue answers at the speed of a mouse, all stiffnesses are scaled by the same factor; how they vary over the tissue is the estimated one.</p>
+  <p>The <i>pulling</i> tissue with the parameters estimated from its video, simulated with MPM in your browser and rendered as 3D Gaussians. Drag the front surface; the borders are fixed as in the experiment. Drag the background to turn the view and scroll to zoom. So that the tissue answers at the speed of a mouse, all stiffnesses are scaled by the same factor (how they vary over the tissue is the estimated one), and a light damping stands in for the surrounding body.</p>
   <div class="sim-box">
     <canvas id="sim" aria-label="Interactive tissue simulation"></canvas>
     <div id="sim-msg" role="status">The demo starts when you scroll here.</div>
@@ -127,10 +131,12 @@
 </main>
 
 <footer>
-  <p><a href="https://wangkailing151.com">Kailing Wang</a> · 2026</p>
-  <p class="theme-switch" role="group" aria-label="Color theme">
-    <button type="button" data-theme-set="auto">Auto</button><button type="button" data-theme-set="light">Light</button><button type="button" data-theme-set="dark">Dark</button>
-  </p>
+  <div class="foot">
+    <p><a href="https://wangkailing151.com">Kailing Wang</a> · 2026</p>
+    <p class="theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-set="auto">Auto</button><button type="button" data-theme-set="light">Light</button><button type="button" data-theme-set="dark">Dark</button>
+    </p>
+  </div>
 </footer>
 
 <div id="modal"><video controls playsinline></video></div>
