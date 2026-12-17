@@ -35,6 +35,7 @@
 | `papers/mri_self_improving.webp` | MRI 重建稿 `figures/fig1_method.png` |
 | `papers/endogslam.webp` `papers/lerplane.webp` | 舊版 `images/*.png` 轉檔 |
 | `papers/forplane.webp` | ForPlane 倉庫 `forplanes/images/overview2.jpeg` |
+| `favicon-hku-64.png` `apple-touch-icon-hku.png` | HKU 官網 www.hku.hk 的校徽圖示（192 縮到 64；180 鋪白底） |
 
 論文圖統一：寬 >1600 縮到 1600，WebP q86。
 
